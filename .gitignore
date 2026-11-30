@@ -35,6 +35,14 @@ data/rag/*.parquet
 data/rag/*.npy
 !data/rag/vectors.npy
 data/rag/*.npz
+data/assistant/
+artifacts/assistant/
+reports/assistant_benchmarks/
+requirements-assistant-training.txt
+scripts/benchmark_assistant_models.py
+scripts/prepare_assistant_finetune.py
+scripts/train_assistant_finetune.py
+tests/test_assistant_benchmark.py
 data/raw/master_africa_tech_jobs.csv
 data/*.db
 

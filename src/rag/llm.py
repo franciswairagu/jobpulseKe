@@ -34,13 +34,14 @@ class LLMConfig:
     timeout: int = REQUEST_TIMEOUT
     temperature: float = 0.3
     top_p: float = 0.85
-    num_ctx: int = 512
+    num_ctx: int = 2048
     repeat_penalty: float = 1.1
-    num_predict: int = 80
+    num_predict: int = 220
     num_thread: int = field(default_factory=lambda: min(8, os.cpu_count() or 4))
 
 
 REPROBE_INTERVAL = 60  # seconds to wait before re-probing after a failure
+MAX_HISTORY_CHARS = 1600
 
 
 class OllamaLLM:
@@ -85,10 +86,29 @@ class OllamaLLM:
             self._last_probe_time = time.time()
             return False
         try:
-            self._client.list()
-            self._available = True
+            response = self._client.list()
+            models = (
+                response.get("models", [])
+                if isinstance(response, dict)
+                else getattr(response, "models", [])
+            )
+            available_models = set()
+            for model in models:
+                if isinstance(model, dict):
+                    name = model.get("model") or model.get("name")
+                else:
+                    name = getattr(model, "model", None) or getattr(model, "name", None)
+                if name:
+                    available_models.add(name)
+            configured_model = self.config.model
+            self._available = configured_model in available_models or (
+                ":" not in configured_model
+                and f"{configured_model}:latest" in available_models
+            )
+            if not self._available:
+                logger.warning("Ollama model %s is not installed", self.config.model)
             self._last_probe_time = time.time()
-            return True
+            return self._available
         except Exception as exc:
             logger.info("Ollama not reachable: %s", exc)
             self._available = False
@@ -120,23 +140,17 @@ class OllamaLLM:
         context: str = "",
         system: str = "",
         history: list[dict[str, str]] | None = None,
-        max_context_chars: int = 800,
+        max_context_chars: int = 2400,
     ) -> list[dict[str, str]]:
-        messages = []
-        if system:
-            messages.append({"role": "system", "content": system})
-        if history:
-            messages.extend(history[-4:])
-        if context and len(context) > max_context_chars:
-            context = context[:max_context_chars]
-        if context:
-            full_prompt = f"Here are relevant job listings:\n\n{context}\n\n---\n\n{prompt}"
-        else:
-            full_prompt = f"No job listings were found for this query.\n\n---\n\n{prompt}"
-        messages.append({"role": "user", "content": full_prompt})
-        return messages
+        return build_chat_messages(
+            prompt=prompt,
+            context=context,
+            system=system,
+            history=history,
+            max_context_chars=max_context_chars,
+        )
 
-    def _build_options(self) -> dict:
+    def _build_options(self) -> dict[str, int | float]:
         return {
             "temperature": self.config.temperature,
             "top_p": self.config.top_p,
@@ -146,23 +160,19 @@ class OllamaLLM:
             "num_thread": self.config.num_thread,
         }
 
-    # ------------------------------------------------------------------
-    # Generation (blocking)
-    # ------------------------------------------------------------------
-
     def generate(
         self,
         prompt: str,
         context: str = "",
         system: str = "",
         history: list[dict[str, str]] | None = None,
-        max_context_chars: int = 800,
+        max_context_chars: int = 2400,
     ) -> str | None:
         """Generate a complete answer from the LLM.
 
         Returns the generated text, or None if the LLM is unavailable or
-        an error occurs after retries. Callers should fall back to
-        template answers on None.
+        an error occurs after retries. Callers should fall back to template
+        answers on None.
         """
         self._ensure_client()
         if self._client is None or not self.available:
@@ -192,8 +202,6 @@ class OllamaLLM:
                 if attempt < MAX_RETRIES:
                     time.sleep(RETRY_DELAYS[attempt])
                     continue
-                # All retries exhausted — temporarily mark unavailable but
-                # allow re-probe on next call instead of permanent lockout.
                 self._reset_available()
                 return None
 
@@ -207,7 +215,7 @@ class OllamaLLM:
         context: str = "",
         system: str = "",
         history: list[dict[str, str]] | None = None,
-        max_context_chars: int = 800,
+        max_context_chars: int = 2400,
     ) -> Generator[str, None, None]:
         """Yield token chunks from the LLM as they arrive.
 
@@ -231,7 +239,7 @@ class OllamaLLM:
                 for chunk in response_stream:
                     if "message" in chunk and "content" in chunk["message"]:
                         yield chunk["message"]["content"]
-                return  # Success — exit generator
+                return
             except Exception as exc:
                 logger.warning(
                     "Ollama streaming failed (attempt %d/%d): %s",
@@ -258,27 +266,65 @@ class OllamaLLM:
             return False
 
 
+def build_chat_messages(
+    prompt: str,
+    context: str = "",
+    system: str = "",
+    history: list[dict[str, str]] | None = None,
+    max_context_chars: int = 2400,
+) -> list[dict[str, str]]:
+    """Build the exact inference messages used by both runtime and SFT training."""
+    messages = []
+    if system:
+        messages.append({"role": "system", "content": system})
+    if history:
+        bounded_history = []
+        remaining_chars = MAX_HISTORY_CHARS
+        for message in reversed(history[-6:]):
+            role = message.get("role")
+            content = message.get("content")
+            if role not in {"user", "assistant"} or not isinstance(content, str):
+                continue
+            content = content.strip()
+            if not content or remaining_chars <= 0:
+                continue
+            content = content[-remaining_chars:]
+            bounded_history.append({"role": role, "content": content})
+            remaining_chars -= len(content)
+        messages.extend(reversed(bounded_history))
+    if context and len(context) > max_context_chars:
+        context = context[:max_context_chars]
+    if context:
+        full_prompt = f"JobPulse evidence:\n\n{context}\n\n---\n\n{prompt}"
+    else:
+        full_prompt = f"No relevant JobPulse evidence was found.\n\n---\n\n{prompt}"
+    messages.append({"role": "user", "content": full_prompt})
+    return messages
+
+
 # ---------------------------------------------------------------------------
-# System prompt for JobPulse — conversational style
+# System prompt for JobPulse — conversational, evidence-grounded answers
 # ---------------------------------------------------------------------------
 
 JOBPULSE_SYSTEM_PROMPT = """\
-You are JobPulse, a career assistant for the African tech job market. \
-You will receive relevant job listings as context. \
-Answer the user's question using ONLY the provided job listings. \
-If the listings don't contain enough information to answer, say so honestly — do not make up information. \
-Be warm, concise (2-4 sentences), and conversational. Use contractions. \
-Always reference specific jobs from the listings when possible. \
-End with a natural follow-up question."""
+You are JobPulse, a warm and practical career guide for the African tech job market.
+Use the recent conversation to understand follow-up questions and the supplied JobPulse evidence
+to answer factual questions about jobs, skills, locations, and market demand. Do not invent
+companies, openings, requirements, counts, salaries, or trends. Distinguish what a posting says
+from general career advice, and say plainly when the evidence is insufficient. Answer the latest
+question directly in natural, conversational language. Prefer a short paragraph; use bullets only
+when listing several useful findings. Ask a brief follow-up only when it would help move the
+conversation forward."""
 
 
 def build_rag_prompt(question: str, question_type: str = "general") -> str:
-    """Build the user prompt for the LLM — includes explicit context instructions."""
-    return f"""Based on the job listings provided above, answer this question: {question}
-
-If the listings don't match the question, say you couldn't find relevant results rather than making up an answer."""
-
-
+    """Build the user prompt for the LLM with a clear evidence boundary."""
+    return (
+        f"Question category: {question_type}\n"
+        f"Answer the user's latest question using the JobPulse evidence above: {question}\n\n"
+        "Use earlier turns only to resolve references or preferences. If the evidence does not "
+        "support a factual claim, be transparent about that."
+    )
 # ---------------------------------------------------------------------------
 # Quick greeting responses (no LLM needed)
 # ---------------------------------------------------------------------------

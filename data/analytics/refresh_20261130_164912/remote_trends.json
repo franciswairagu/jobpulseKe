@@ -1,0 +1,305 @@
+{
+  "by_country": {
+    "Kenya": {
+      "remote": 39,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 2432,
+      "total": 2471,
+      "remote_pct": 1.58,
+      "pan_african_pct": 17.36
+    },
+    "Uganda": {
+      "remote": 0,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 55,
+      "total": 55,
+      "remote_pct": 0.0,
+      "pan_african_pct": 1.82
+    },
+    "Unknown": {
+      "remote": 16,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 8,
+      "total": 24,
+      "remote_pct": 66.67,
+      "pan_african_pct": 66.67
+    },
+    "Nigeria": {
+      "remote": 272,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 6233,
+      "total": 6505,
+      "remote_pct": 4.18,
+      "pan_african_pct": 8.49
+    },
+    "South Africa": {
+      "remote": 43,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 1070,
+      "total": 1113,
+      "remote_pct": 3.86,
+      "pan_african_pct": 3.95
+    },
+    "Ghana": {
+      "remote": 55,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 2611,
+      "total": 2666,
+      "remote_pct": 2.06,
+      "pan_african_pct": 2.06
+    },
+    "Global Remote": {
+      "remote": 677,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 0,
+      "total": 677,
+      "remote_pct": 100.0,
+      "pan_african_pct": 100.0
+    },
+    "Egypt": {
+      "remote": 28,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 1127,
+      "total": 1155,
+      "remote_pct": 2.42,
+      "pan_african_pct": 2.42
+    },
+    "Rwanda": {
+      "remote": 0,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 157,
+      "total": 157,
+      "remote_pct": 0.0,
+      "pan_african_pct": 0.0
+    },
+    "Morocco": {
+      "remote": 0,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 4,
+      "total": 4,
+      "remote_pct": 0.0,
+      "pan_african_pct": 0.0
+    },
+    "Senegal": {
+      "remote": 0,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 3,
+      "total": 3,
+      "remote_pct": 0.0,
+      "pan_african_pct": 100.0
+    }
+  },
+  "by_seniority": {
+    "Mid-Level": {
+      "remote": 299,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 7312,
+      "total": 7611,
+      "remote_pct": 3.93,
+      "pan_african_pct": 5.72
+    },
+    "Entry Level": {
+      "remote": 21,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 263,
+      "total": 284,
+      "remote_pct": 7.39,
+      "pan_african_pct": 11.27
+    },
+    "Lead": {
+      "remote": 242,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 2446,
+      "total": 2688,
+      "remote_pct": 9.0,
+      "pan_african_pct": 15.51
+    },
+    "Senior": {
+      "remote": 266,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 1714,
+      "total": 1980,
+      "remote_pct": 13.43,
+      "pan_african_pct": 16.67
+    },
+    "Executive": {
+      "remote": 113,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 879,
+      "total": 992,
+      "remote_pct": 11.39,
+      "pan_african_pct": 16.73
+    },
+    "Intern": {
+      "remote": 189,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 1086,
+      "total": 1275,
+      "remote_pct": 14.82,
+      "pan_african_pct": 33.33
+    }
+  },
+  "by_skill_category": {
+    "infrastructure": {
+      "remote": 60,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 61,
+      "total": 121,
+      "remote_pct": 49.59,
+      "pan_african_pct": 52.89
+    },
+    "programming_language": {
+      "remote": 308,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 449,
+      "total": 757,
+      "remote_pct": 40.69,
+      "pan_african_pct": 52.97
+    },
+    "devops": {
+      "remote": 179,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 111,
+      "total": 290,
+      "remote_pct": 61.72,
+      "pan_african_pct": 64.14
+    },
+    "testing": {
+      "remote": 36,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 38,
+      "total": 74,
+      "remote_pct": 48.65,
+      "pan_african_pct": 54.05
+    },
+    "methodology": {
+      "remote": 153,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 125,
+      "total": 278,
+      "remote_pct": 55.04,
+      "pan_african_pct": 67.63
+    },
+    "database": {
+      "remote": 60,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 87,
+      "total": 147,
+      "remote_pct": 40.82,
+      "pan_african_pct": 48.98
+    },
+    "frontend": {
+      "remote": 98,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 32,
+      "total": 130,
+      "remote_pct": 75.38,
+      "pan_african_pct": 80.77
+    },
+    "mobile": {
+      "remote": 13,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 29,
+      "total": 42,
+      "remote_pct": 30.95,
+      "pan_african_pct": 33.33
+    },
+    "ai_ml": {
+      "remote": 109,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 26,
+      "total": 135,
+      "remote_pct": 80.74,
+      "pan_african_pct": 85.93
+    },
+    "cloud_platform": {
+      "remote": 150,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 84,
+      "total": 234,
+      "remote_pct": 64.1,
+      "pan_african_pct": 69.66
+    },
+    "architecture": {
+      "remote": 151,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 40,
+      "total": 191,
+      "remote_pct": 79.06,
+      "pan_african_pct": 85.34
+    },
+    "data_platform": {
+      "remote": 77,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 19,
+      "total": 96,
+      "remote_pct": 80.21,
+      "pan_african_pct": 86.46
+    },
+    "analytics": {
+      "remote": 58,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 297,
+      "total": 355,
+      "remote_pct": 16.34,
+      "pan_african_pct": 53.52
+    },
+    "security": {
+      "remote": 35,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 6,
+      "total": 41,
+      "remote_pct": 85.37,
+      "pan_african_pct": 87.8
+    },
+    "web_framework": {
+      "remote": 135,
+      "hybrid": 0,
+      "on_site": 0,
+      "not_specified": 235,
+      "total": 370,
+      "remote_pct": 36.49,
+      "pan_african_pct": 40.27
+    }
+  },
+  "overall": {
+    "remote": 1130,
+    "hybrid": 0,
+    "on_site": 0,
+    "not_specified": 13700,
+    "total": 14830,
+    "remote_pct": 7.62,
+    "pan_african_pct": 12.17
+  }
+}
