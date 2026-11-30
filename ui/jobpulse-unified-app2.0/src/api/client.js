@@ -520,10 +520,10 @@ export function getSkillInsight(skillName) {
 // POST /api/rag/ask — AI assistant (RAG-powered)
 // ---------------------------------------------------------------------------
 
-export async function askRAG(question, topK = 5) {
+export async function askRAG(question, topK = 5, history = []) {
   return apiFetch("/api/rag/ask", {
     method: "POST",
-    body: JSON.stringify({ question, top_k: topK }),
+    body: JSON.stringify({ question, top_k: topK, history }),
   });
 }
 
@@ -531,7 +531,7 @@ export async function askRAG(question, topK = 5) {
 // POST /api/rag/ask-stream — streaming RAG (SSE)
 // ---------------------------------------------------------------------------
 
-export async function* askRAGStream(question, topK = 5) {
+export async function* askRAGStream(question, topK = 5, history = []) {
   const token = getAuthToken();
   const headers = { "Content-Type": "application/json" };
   if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -539,7 +539,7 @@ export async function* askRAGStream(question, topK = 5) {
   const res = await fetch(`${API_BASE}/api/rag/ask-stream`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ question, top_k: topK }),
+    body: JSON.stringify({ question, top_k: topK, history }),
   });
 
   if (!res.ok) {

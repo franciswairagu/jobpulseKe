@@ -126,12 +126,13 @@ export default function AiAssistantWidget() {
     const q = question || input.trim();
     if (!q || loading) return;
 
+    const history = messages.slice(-6).map(({ role, text }) => ({ role, content: text }));
     setInput("");
     setMessages((prev) => [...prev, { role: "user", text: q }]);
     setLoading(true);
 
     try {
-      const res = await askRAG(q);
+      const res = await askRAG(q, 5, history);
       setMessages((prev) => [
         ...prev,
         { role: "assistant", text: res.answer, sources: res.sources, confidence: res.confidence },

@@ -33,6 +33,7 @@ class AssistantAnswer:
     answer: str
     confidence: str
     sources: list[dict[str, Any]]
+    method: str = "template"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -402,6 +403,87 @@ def _source(row: pd.Series) -> dict[str, Any]:
     }
 
 
+def _normalize_history(history: list[dict[str, str]] | None) -> list[dict[str, str]]:
+    if not history:
+        return []
+    messages = []
+    for message in history:
+        role = message.get("role")
+        content = message.get("content")
+        if role in {"user", "assistant"} and isinstance(content, str) and content.strip():
+            messages.append({"role": role, "content": content.strip()[:1200]})
+    return messages[-6:]
+
+
+def contextualize_question(question: str, history: list[dict[str, str]] | None) -> str:
+    """Include the previous user question when the latest turn is elliptical."""
+    messages = _normalize_history(history)
+    if not messages:
+        return question
+
+    lowered = question.strip().lower()
+    looks_like_follow_up = (
+        len(lowered.split()) <= 6
+        or re.match(
+            r"^(?:and\b|also\b|what about\b|how about\b|what if\b|which of those\b|"
+            r"any other\b|more\b|does (?:it|that|this|the role)\b|"
+            r"can you (?:find|show|tell me about) (?:more|other)\b)",
+            lowered,
+        )
+    )
+    if not looks_like_follow_up:
+        return question
+
+    previous_question = next(
+        (message["content"] for message in reversed(messages) if message["role"] == "user"),
+        None,
+    )
+    if not previous_question:
+        return question
+    return f"{previous_question}\nFollow-up: {question}"
+
+
+def _format_market_evidence(market_data: dict | None) -> str:
+    if not market_data:
+        return ""
+
+    country = market_data.get("country", "Africa")
+    total = market_data.get("total_jobs", 0)
+    lines = [f"Available-job market aggregation for {country}: {total:,} postings."]
+
+    if market_data.get("is_role_question"):
+        entries = market_data.get("roles", [])
+        label = "roles"
+    else:
+        entries = market_data.get("skills", [])
+        label = "skills"
+
+    if entries:
+        lines.append(f"Top {label}:")
+        for entry in entries[:8]:
+            name = entry.get("title") if label == "roles" else entry.get("name")
+            count = entry.get("count", 0)
+            percentage = entry.get("percentage")
+            line = f"- {name}: {count:,} postings"
+            if percentage is not None:
+                line += f" ({percentage}%)"
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _build_evidence_context(
+    results: pd.DataFrame,
+    market_data: dict | None = None,
+) -> str:
+    blocks = []
+    market_evidence = _format_market_evidence(market_data)
+    if market_evidence:
+        blocks.append(market_evidence)
+    if not results.empty:
+        blocks.append("Relevant job postings:\n" + _compact_results(results, max_items=5))
+    return "\n\n".join(blocks)
+
+
 # ---------------------------------------------------------------------------
 # Main class
 # ---------------------------------------------------------------------------
@@ -428,44 +510,45 @@ class JobPulseAssistant:
                 self.llm = OllamaLLM(config=create_llm_config())
             except Exception:
                 self.llm = OllamaLLM()
-        self._history: list[dict[str, str]] = []
 
     @cache_rag_response
-    def ask(self, question: str, top_k: int = 3, market_data: dict | None = None) -> AssistantAnswer:
+    def ask(
+        self,
+        question: str,
+        top_k: int = 3,
+        market_data: dict | None = None,
+        history: list[dict[str, str]] | None = None,
+    ) -> AssistantAnswer:
+        history = _normalize_history(history)
+        search_question = contextualize_question(question, history)
         self.rag.ensure_ready()
 
         greeting = detect_greeting(question)
         if greeting:
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": greeting})
             return AssistantAnswer(greeting, "grounded", [])
 
-        question_type = _detect_question_type(question)
+        question_type = _detect_question_type(search_question)
+        results = self.rag.query(search_question, top_k=top_k)
+        sources = [_source(row) for _, row in results.iterrows()]
 
         if question_type == "market_intelligence":
             if market_data:
-                market_data["is_role_question"] = _is_role_question(question)
-            results = self.rag.query(question, top_k=top_k)
-            sources = [_source(row) for _, row in results.iterrows()]
+                market_data = {**market_data, "is_role_question": _is_role_question(search_question)}
+            llm_answer = self._try_llm_generate(
+                question, question_type, results, history, market_data
+            )
+            if llm_answer is not None:
+                return AssistantAnswer(llm_answer, "grounded", sources, method="hybrid")
             answer = _compose_market_answer(question, market_data)
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": answer})
-            return AssistantAnswer(answer, "grounded", sources)
-
-        results = self.rag.query(question, top_k=top_k)
-        sources = [_source(row) for _, row in results.iterrows()]
+            return AssistantAnswer(answer, "grounded", sources, method="template")
 
         if results.empty or not self.rag.has_strong_matches(results):
             answer = _compose_no_match_answer(question)
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": answer})
-            return AssistantAnswer(answer, "low", sources)
+            return AssistantAnswer(answer, "low", sources, method="template")
 
-        llm_answer = self._try_llm_generate(question, question_type, results)
+        llm_answer = self._try_llm_generate(question, question_type, results, history)
         if llm_answer is not None:
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": llm_answer})
-            return AssistantAnswer(llm_answer, "grounded", sources)
+            return AssistantAnswer(llm_answer, "grounded", sources, method="hybrid")
 
         if question_type == "skill_inquiry":
             answer = _compose_skill_answer(question, results, _extract_mentioned_skills(question))
@@ -478,35 +561,46 @@ class JobPulseAssistant:
         else:
             answer = _compose_general_answer(question, results)
 
-        self._history.append({"role": "user", "content": question})
-        self._history.append({"role": "assistant", "content": answer})
-        return AssistantAnswer(answer, "grounded", sources)
+        return AssistantAnswer(answer, "grounded", sources, method="template")
 
     def _try_llm_generate(
-        self, question: str, question_type: str, results: pd.DataFrame,
+        self,
+        question: str,
+        question_type: str,
+        results: pd.DataFrame,
+        history: list[dict[str, str]] | None = None,
+        market_data: dict | None = None,
     ) -> str | None:
         if not self.llm.available:
             return None
 
-        context = _compact_results(results, max_items=3)
+        context = _build_evidence_context(results, market_data)
         prompt = build_rag_prompt(question, question_type)
-        return self.llm.generate(
+        from .config import get_optimization_config
+        max_context_chars = get_optimization_config().max_context_chars
+        answer = self.llm.generate(
             prompt=prompt,
             context=context,
             system=JOBPULSE_SYSTEM_PROMPT,
-            history=self._history,
+            history=history,
+            max_context_chars=max_context_chars,
         )
+        return answer or None
 
-    def clear_history(self) -> None:
-        """Clear conversation history."""
-        self._history.clear()
+    @staticmethod
+    def contextualize_question(question: str, history: list[dict[str, str]] | None) -> str:
+        return contextualize_question(question, history)
 
     # ------------------------------------------------------------------
     # Streaming generation (token-by-token)
     # ------------------------------------------------------------------
 
     def ask_stream(
-        self, question: str, top_k: int = 3, market_data: dict | None = None,
+        self,
+        question: str,
+        top_k: int = 3,
+        market_data: dict | None = None,
+        history: list[dict[str, str]] | None = None,
     ) -> Generator[str | dict[str, Any], None, None]:
         """Yield token chunks, then yield a final dict with metadata.
 
@@ -520,68 +614,50 @@ class JobPulseAssistant:
         This method bypasses the response cache since streaming produces
         incremental output that can't be cached as a single object.
         """
+        history = _normalize_history(history)
+        search_question = contextualize_question(question, history)
         self.rag.ensure_ready()
 
         # --- Greetings (no LLM needed) ---
         greeting = detect_greeting(question)
         if greeting:
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": greeting})
             yield greeting
             yield {"confidence": "grounded", "sources": [], "method": "template"}
             return
 
-        question_type = _detect_question_type(question)
+        question_type = _detect_question_type(search_question)
+        results = self.rag.query(search_question, top_k=top_k)
+        sources = [_source(row) for _, row in results.iterrows()]
 
         # --- Market intelligence (DB aggregation, no LLM needed) ---
         if question_type == "market_intelligence":
             if market_data:
-                market_data["is_role_question"] = _is_role_question(question)
-            results = self.rag.query(question, top_k=top_k)
-            sources = [_source(row) for _, row in results.iterrows()]
+                market_data = {**market_data, "is_role_question": _is_role_question(search_question)}
+            llm_answer = yield from self._stream_llm_answer(
+                question, question_type, results, history, market_data
+            )
+            if llm_answer:
+                yield {"confidence": "grounded", "sources": sources, "method": "hybrid"}
+                return
             answer = _compose_market_answer(question, market_data)
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": answer})
             yield answer
             yield {"confidence": "grounded", "sources": sources, "method": "template"}
             return
 
         # --- RAG retrieval ---
-        results = self.rag.query(question, top_k=top_k)
-        sources = [_source(row) for _, row in results.iterrows()]
-
         if results.empty or not self.rag.has_strong_matches(results):
             answer = _compose_no_match_answer(question)
-            self._history.append({"role": "user", "content": question})
-            self._history.append({"role": "assistant", "content": answer})
             yield answer
             yield {"confidence": "low", "sources": sources, "method": "template"}
             return
 
         # --- Try streaming LLM generation ---
-        if self.llm.available:
-            context = _compact_results(results, max_items=3)
-            prompt = build_rag_prompt(question, question_type)
-            from .config import get_optimization_config
-            max_ctx = get_optimization_config().max_context_chars
-
-            full_answer: list[str] = []
-            for chunk in self.llm.generate_stream(
-                prompt=prompt,
-                context=context,
-                system=JOBPULSE_SYSTEM_PROMPT,
-                history=self._history,
-                max_context_chars=max_ctx,
-            ):
-                full_answer.append(chunk)
-                yield chunk
-
-            assembled = "".join(full_answer).strip()
-            if assembled:
-                self._history.append({"role": "user", "content": question})
-                self._history.append({"role": "assistant", "content": assembled})
-                yield {"confidence": "grounded", "sources": sources, "method": "llm"}
-                return
+        llm_answer = yield from self._stream_llm_answer(
+            question, question_type, results, history
+        )
+        if llm_answer:
+            yield {"confidence": "grounded", "sources": sources, "method": "hybrid"}
+            return
 
         # --- Fallback to template answers ---
         if question_type == "skill_inquiry":
@@ -595,7 +671,33 @@ class JobPulseAssistant:
         else:
             answer = _compose_general_answer(question, results)
 
-        self._history.append({"role": "user", "content": question})
-        self._history.append({"role": "assistant", "content": answer})
         yield answer
         yield {"confidence": "grounded", "sources": sources, "method": "template"}
+
+    def _stream_llm_answer(
+        self,
+        question: str,
+        question_type: str,
+        results: pd.DataFrame,
+        history: list[dict[str, str]] | None = None,
+        market_data: dict | None = None,
+    ) -> Generator[str, None, str | None]:
+        if not self.llm.available:
+            return None
+
+        context = _build_evidence_context(results, market_data)
+        prompt = build_rag_prompt(question, question_type)
+        from .config import get_optimization_config
+        max_context_chars = get_optimization_config().max_context_chars
+        chunks = []
+        for chunk in self.llm.generate_stream(
+            prompt=prompt,
+            context=context,
+            system=JOBPULSE_SYSTEM_PROMPT,
+            history=history,
+            max_context_chars=max_context_chars,
+        ):
+            chunks.append(chunk)
+            yield chunk
+        answer = "".join(chunks).strip()
+        return answer or None

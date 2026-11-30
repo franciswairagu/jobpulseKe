@@ -13,9 +13,9 @@ class RAGOptimizationConfig:
     model: str = "qwen2.5:0.5b"  # Fast model for quick responses
     temperature: float = 0.3
     top_p: float = 0.85
-    num_ctx: int = 1024
+    num_ctx: int = 2048
     repeat_penalty: float = 1.1
-    num_predict: int = 180
+    num_predict: int = 220
     
     # Timeout settings
     request_timeout: int = 15
@@ -26,7 +26,7 @@ class RAGOptimizationConfig:
     
     # Retrieval optimization
     min_score_threshold: float = 0.1
-    max_context_chars: int = 800
+    max_context_chars: int = 2400
     default_top_k: int = 3
     
     # Embedding optimization
@@ -51,10 +51,10 @@ def get_optimization_config() -> RAGOptimizationConfig:
         RAG_MODEL           — Ollama model name (default: qwen2.5:0.5b)
         RAG_TEMPERATURE     — Sampling temperature (default: 0.3)
         RAG_TOP_P           — Top-p nucleus sampling (default: 0.85)
-        RAG_NUM_CTX         — Context window size (default: 1024)
+        RAG_NUM_CTX         — Context window size (default: 2048)
         RAG_REPEAT_PENALTY  — Repetition penalty (default: 1.1)
-        RAG_NUM_PREDICT     — Max tokens to generate (default: 180)
-        RAG_MAX_CONTEXT_CHARS — Max context chars passed to LLM (default: 800)
+        RAG_NUM_PREDICT     — Max tokens to generate (default: 220)
+        RAG_MAX_CONTEXT_CHARS — Max context chars passed to LLM (default: 2400)
         RAG_CACHE_MAX_SIZE  — LRU cache entries (default: 500)
         RAG_CACHE_TTL       — Cache TTL in seconds (default: 1800)
     """

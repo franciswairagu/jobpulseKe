@@ -23,6 +23,7 @@ services:
       # (use after a pipeline run so the UI picks up the fresh dataset)
       - FORCE_REINGEST=${FORCE_REINGEST:-}
       - OLLAMA_HOST=http://host.docker.internal:11434
+      - RAG_MODEL=${RAG_MODEL:-qwen2.5:0.5b}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

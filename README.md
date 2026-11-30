@@ -164,6 +164,7 @@ npm run dev
 ### Stage 0: Data Collection (Scraping)
 
 Site-specific scrapers under `src/collectors/`, orchestrated by `scripts/run_scrapers.py`.
+See the [complete scraper guide](docs/SCRAPERS_GUIDE.md) for the registered collectors, shared helpers, standalone modules, and pipeline flow.
 
 Counts below are the unioned master (`data/processed/master_full.csv`) after the latest full pipeline run (2026-09-30):
 
@@ -233,15 +234,20 @@ from src.analytics.stage4_orchestrator import run_stage_4_analytics
 ### Run Full Pipeline
 
 ```bash
-# Full pipeline: scrapers + TechMap merge + stages 1-4
-python scripts/run_pipeline.py
+# Full data pipeline: scraping + merge + ingestion + cleaning + NLP + analytics + RAG index
+python scripts/run_complete_pipeline.py
 
-# Skip scrapers, just merge existing data + run stages 1-4
-python scripts/run_pipeline.py --no-scrape
+# Reuse existing scraped data, then run processing through RAG index build
+python scripts/run_complete_pipeline.py --no-scrape
 
-# Run scrapers only (no pipeline)
-python scripts/run_pipeline.py --scrape-only
+# Preview all stages without running them
+python scripts/run_complete_pipeline.py --dry-run
+
+# Scrapers only
+python scripts/run_complete_pipeline.py --scrape-only
 ```
+
+The runner preserves generated datasets and analytics, cleans up only its temporary Stage 1 marker, and stops immediately if a stage fails. It is data-only: it does not start the backend/frontend or ingest into an already-running backend database. Restart the backend after building the RAG index; an already-populated database needs its own explicit refresh.
 
 ---
 
@@ -285,7 +291,7 @@ python scripts/run_pipeline.py --scrape-only
 
 ## 🤖 RAG Assistant
 
-The AI assistant combines **retrieval-augmented generation** with a local LLM for grounded, natural-language answers.
+The AI assistant combines **RAG**, live database aggregates, and an Ollama language model. Retrieved postings and SQL aggregates remain the source of job-market facts.
 
 ### How It Works
 
@@ -293,41 +299,41 @@ The AI assistant combines **retrieval-augmented generation** with a local LLM fo
 User question
     │
     ▼
-Question type detection (regex-based)
+Question type detection and follow-up resolution
     │
     ▼
-Retrieve top-k relevant job postings (TF-IDF / sentence-transformers)
+Retrieve relevant postings + aggregate current market data
     │
-    ├── Market intelligence ──▶ SQL aggregation + template answer
-    │
-    └── Qualitative questions ──▶ LLM available?
-                                    ├── Yes ──▶ qwen2.5:0.5b via Ollama
-                                    └── No  ──▶ Template fallback
+    ▼
+Ollama model answers from that evidence
+    ├── Model unavailable ──▶ grounded template fallback
+    └── Recent conversation is sent per request; the server keeps no shared chat history
 ```
 
 ### Question Types
 
 | Question Type | Example | Response Method |
 |---------------|---------|-----------------|
-| Market Intelligence | "What are the most in-demand skills in Kenya?" | SQL + template (LLMs are bad at counting) |
-| Role Demand | "What are the most needed roles in Nigeria?" | SQL + template |
+| Market Intelligence | "What are the most in-demand skills in Kenya?" | SQL aggregation + evidence-grounded LLM answer |
+| Role Demand | "What are the most needed roles in Nigeria?" | SQL aggregation + evidence-grounded LLM answer |
 | Skill Inquiry | "What skills do I need for machine learning?" | LLM / template with role-skill inference |
 | Job Search | "Find remote Python developer jobs" | LLM / template |
 | Career Advice | "How do I become a senior data engineer?" | LLM / template |
 
-### LLM Integration (Ollama + qwen2.5:0.5b)
+### LLM Integration (Ollama)
 
-- **Model**: `qwen2.5:0.5b` (~300MB, runs locally via Ollama)
+- **Default model**: `qwen2.5:0.5b`; override with `RAG_MODEL`
 - **Fallback**: Template-based answers when Ollama is unavailable
-- **System prompt**: Grounded in retrieved context, no hallucination
+- **Grounding**: Retrieved job postings and SQL aggregates are supplied as evidence; the model is instructed not to invent facts
+- **Conversation**: The browser sends the recent turns with each request; conversation history is not shared between users or stored server-side
 - **Streaming**: SSE (Server-Sent Events) for progressive token rendering
-- **Config**: Temperature 0.3, top_p 0.9, 512 token context window, 80 max output tokens
+- **Config**: Temperature 0.3, top_p 0.85, 2048 token context, 220 max output tokens
 
 ```bash
 # Install Ollama
 curl -fsSL https://ollama.com/install.sh | sh
 
-# Pull the model
+# Pull the default model
 ollama pull qwen2.5:0.5b
 
 # Start Ollama (listens on all interfaces for Docker)

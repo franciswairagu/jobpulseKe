@@ -69,6 +69,9 @@ def cache_rag_response(func):
     """Decorator to cache RAG responses."""
     @wraps(func)
     def wrapper(*args, **kwargs):
+        if kwargs.get("history"):
+            return func(*args, **kwargs)
+
         # Extract query from arguments
         query = None
         top_k = 5

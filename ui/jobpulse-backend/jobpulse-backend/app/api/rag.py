@@ -10,6 +10,7 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -163,7 +164,7 @@ def _format_market_answer(question: str, market_data: dict) -> str:
             return f"No skill data found for {country}."
         lines = [f"Here are the top skills in {country} (out of {total:,} jobs):\n"]
         for s in skills[:10]:
-            lines.append(f"- **{s['skill']}**: {s['count']} jobs ({s['percentage']}%)")
+            lines.append(f"- **{s['name']}**: {s['count']} jobs ({s['percentage']}%)")
         return "\n".join(lines)
 
 
@@ -222,9 +223,19 @@ def _get_assistant():
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
+class ConversationMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=1200)
+
+
 class RAGQueryRequest(BaseModel):
     question: str = Field(..., min_length=2, max_length=500, description="Free-text job market question")
     top_k: int = Field(3, ge=1, le=20, description="Number of results to retrieve")
+    history: list[ConversationMessage] = Field(
+        default_factory=list,
+        max_length=6,
+        description="Recent user/assistant turns for conversational follow-ups",
+    )
 
 
 class RAGSource(BaseModel):
@@ -239,7 +250,7 @@ class RAGQueryResponse(BaseModel):
     answer: str
     confidence: str
     sources: list[RAGSource]
-    method: str = "template"  # "llm" or "template"
+    method: str = "template"
 
 
 # ---------------------------------------------------------------------------
@@ -252,12 +263,18 @@ def ask_rag(
 ):
     """Ask a job-market question grounded in the indexed JobPulse dataset."""
     assistant = _get_assistant()
+    history = [message.model_dump() for message in payload.history]
+    search_question = (
+        assistant.contextualize_question(payload.question, history)
+        if assistant
+        else payload.question
+    )
 
     # Always try to get market data from DB (works without RAG index)
     market_data = None
-    if _is_market_intelligence_question(payload.question):
-        country = _extract_country_filter(payload.question)
-        is_role = _is_role_question(payload.question)
+    if _is_market_intelligence_question(search_question):
+        country = _extract_country_filter(search_question)
+        is_role = _is_role_question(search_question)
         if is_role:
             market_data = _get_role_demand_data(db, country)
         else:
@@ -282,21 +299,25 @@ def ask_rag(
     try:
         start_time = time.time()
 
-        result = assistant.ask(payload.question, top_k=payload.top_k, market_data=market_data)
+        result = assistant.ask(
+            payload.question,
+            top_k=payload.top_k,
+            market_data=market_data,
+            history=history,
+        )
         
         elapsed_time = time.time() - start_time
-        logger.info("RAG query completed in %.2f seconds, method=%s", elapsed_time, 
-                   "llm" if assistant.llm and assistant.llm.available else "template")
-
-        method = "template"
-        if assistant.llm and assistant.llm.available and result.confidence == "grounded":
-            method = "llm"
+        logger.info(
+            "RAG query completed in %.2f seconds, method=%s",
+            elapsed_time,
+            result.method,
+        )
 
         return RAGQueryResponse(
             answer=result.answer,
             confidence=result.confidence,
             sources=[RAGSource(**s) for s in result.sources],
-            method=method,
+            method=result.method,
         )
     except Exception as e:
         logger.exception("RAG query failed")
@@ -312,11 +333,22 @@ def ask_rag(
 # ---------------------------------------------------------------------------
 # Streaming endpoint (SSE)
 # ---------------------------------------------------------------------------
-def _sse_generator(question: str, top_k: int, market_data: dict | None, assistant):
+def _sse_generator(
+    question: str,
+    top_k: int,
+    market_data: dict | None,
+    history: list[dict[str, str]],
+    assistant,
+):
     """Server-Sent Events generator for token-by-token streaming."""
     import json
     try:
-        for event in assistant.ask_stream(question, top_k=top_k, market_data=market_data):
+        for event in assistant.ask_stream(
+            question,
+            top_k=top_k,
+            market_data=market_data,
+            history=history,
+        ):
             if isinstance(event, str):
                 # Token chunk
                 yield f"data: {json.dumps({'type': 'token', 'content': event})}\n\n"
@@ -339,11 +371,17 @@ async def ask_rag_stream(
 ):
     """Stream a job-market answer token-by-token via Server-Sent Events."""
     assistant = _get_assistant()
+    history = [message.model_dump() for message in payload.history]
+    search_question = (
+        assistant.contextualize_question(payload.question, history)
+        if assistant
+        else payload.question
+    )
 
     market_data = None
-    if _is_market_intelligence_question(payload.question):
-        country = _extract_country_filter(payload.question)
-        is_role = _is_role_question(payload.question)
+    if _is_market_intelligence_question(search_question):
+        country = _extract_country_filter(search_question)
+        is_role = _is_role_question(search_question)
         if is_role:
             market_data = _get_role_demand_data(db, country)
         else:
@@ -366,7 +404,7 @@ async def ask_rag_stream(
         )
 
     return StreamingResponse(
-        _sse_generator(payload.question, payload.top_k, market_data, assistant),
+        _sse_generator(payload.question, payload.top_k, market_data, history, assistant),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "Connection": "keep-alive", "X-Accel-Buffering": "no"},
     )
@@ -374,12 +412,8 @@ async def ask_rag_stream(
 
 @router.post("/clear-history")
 def clear_history():
-    """Clear conversation history for fresh context."""
-    assistant = _get_assistant()
-    if assistant:
-        assistant.clear_history()
-        return {"status": "ok", "message": "Conversation history cleared"}
-    return {"status": "ok", "message": "No assistant loaded"}
+    """Conversation history is client-side, so no server state needs clearing."""
+    return {"status": "ok", "message": "No server-side conversation history is stored"}
 
 
 @router.get("/health")

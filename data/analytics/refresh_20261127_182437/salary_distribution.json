@@ -1,0 +1,433 @@
+{
+  "by_country": {
+    "Kenya": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 2364,
+      "records_with_salary": 0
+    },
+    "Uganda": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 55,
+      "records_with_salary": 0
+    },
+    "Unknown": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 24,
+      "records_with_salary": 0
+    },
+    "Nigeria": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 6106,
+      "records_with_salary": 0
+    },
+    "South Africa": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 971,
+      "records_with_salary": 0
+    },
+    "Ghana": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 2562,
+      "records_with_salary": 0
+    },
+    "Global Remote": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 529,
+      "records_with_salary": 0
+    },
+    "Egypt": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 1023,
+      "records_with_salary": 0
+    },
+    "Rwanda": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 147,
+      "records_with_salary": 0
+    },
+    "Morocco": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 3,
+      "records_with_salary": 0
+    },
+    "Senegal": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 3,
+      "records_with_salary": 0
+    }
+  },
+  "by_seniority": {
+    "Mid-Level": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 7138,
+      "records_with_salary": 0
+    },
+    "Entry Level": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 263,
+      "records_with_salary": 0
+    },
+    "Lead": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 2503,
+      "records_with_salary": 0
+    },
+    "Senior": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 1781,
+      "records_with_salary": 0
+    },
+    "Executive": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 921,
+      "records_with_salary": 0
+    },
+    "Intern": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 1181,
+      "records_with_salary": 0
+    }
+  },
+  "by_skill_category": {
+    "ai_ml": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 117,
+      "records_with_salary": 0
+    },
+    "data_platform": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 79,
+      "records_with_salary": 0
+    },
+    "devops": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 257,
+      "records_with_salary": 0
+    },
+    "infrastructure": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 106,
+      "records_with_salary": 0
+    },
+    "cloud_platform": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 204,
+      "records_with_salary": 0
+    },
+    "database": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 128,
+      "records_with_salary": 0
+    },
+    "web_framework": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 327,
+      "records_with_salary": 0
+    },
+    "testing": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 66,
+      "records_with_salary": 0
+    },
+    "programming_language": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 688,
+      "records_with_salary": 0
+    },
+    "mobile": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 36,
+      "records_with_salary": 0
+    },
+    "methodology": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 250,
+      "records_with_salary": 0
+    },
+    "frontend": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 107,
+      "records_with_salary": 0
+    },
+    "analytics": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 300,
+      "records_with_salary": 0
+    },
+    "architecture": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 167,
+      "records_with_salary": 0
+    },
+    "security": {
+      "stats": {
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null,
+        "q25": null,
+        "q75": null,
+        "count": 0
+      },
+      "records_total": 32,
+      "records_with_salary": 0
+    }
+  },
+  "overall": {
+    "min": null,
+    "max": null,
+    "mean": null,
+    "median": null,
+    "q25": null,
+    "q75": null,
+    "count": 0
+  }
+}

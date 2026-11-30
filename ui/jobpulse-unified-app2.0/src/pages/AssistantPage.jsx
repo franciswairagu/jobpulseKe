@@ -135,6 +135,7 @@ export default function AssistantPage() {
     const q = question || input.trim();
     if (!q || loading) return;
 
+    const history = messages.slice(-6).map(({ role, text }) => ({ role, content: text }));
     setInput("");
     setMessages((prev) => [...prev, { role: "user", text: q }]);
     setLoading(true);
@@ -146,7 +147,7 @@ export default function AssistantPage() {
       // Optimistically add an assistant bubble that we update as tokens arrive
       setMessages((prev) => [...prev, { role: "assistant", text: "", streaming: true }]);
 
-      for await (const event of askRAGStream(q)) {
+      for await (const event of askRAGStream(q, 5, history)) {
         if (event.type === "token") {
           text += event.content;
           // Update the last message (our streaming bubble) in place
