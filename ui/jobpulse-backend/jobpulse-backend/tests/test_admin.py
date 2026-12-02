@@ -4,7 +4,8 @@ import pandas as pd
 
 from app.core.config import get_settings
 from app.models.enums import JobStatus
-from app.models.job import Job, JobStatusHistory
+from app.models.job import Job, JobSkill, JobStatusHistory
+from app.models.skill import Skill
 from app.models.user import User, UserLoginActivity
 from app.services.job_service import ingest_jobs_from_dataframe
 
@@ -149,6 +150,16 @@ def test_admin_market_series_uses_posted_and_discovered_dates(client, db_session
         ),
     ]
     db_session.add_all(jobs)
+    python_skill = Skill(name="Python")
+    sql_skill = Skill(name="SQL")
+    db_session.add_all([python_skill, sql_skill])
+    db_session.flush()
+    db_session.add_all([
+        JobSkill(job_id=jobs[0].id, skill_id=python_skill.id),
+        JobSkill(job_id=jobs[1].id, skill_id=python_skill.id),
+        JobSkill(job_id=jobs[0].id, skill_id=sql_skill.id),
+        JobSkill(job_id=jobs[2].id, skill_id=sql_skill.id),
+    ])
     db_session.commit()
 
     response = client.get(
@@ -170,6 +181,14 @@ def test_admin_market_series_uses_posted_and_discovered_dates(client, db_session
         "missing_posted_at": 1,
         "coverage_pct": 66.7,
     }
+    skills = {skill["name"]: skill for skill in payload["skills"]}
+    python_point = next(point for point in skills["Python"]["points"] if point["label"] == target["label"])
+    sql_point = next(point for point in skills["SQL"]["points"] if point["label"] == target["label"])
+    zero_posting_quarter = next(point for point in skills["Python"]["points"] if point["label"] != target["label"])
+    assert skills["Python"]["total_jobs"] == 2
+    assert python_point == {"label": target["label"], "job_count": 2, "demand_pct": 100.0}
+    assert sql_point == {"label": target["label"], "job_count": 1, "demand_pct": 50.0}
+    assert zero_posting_quarter["demand_pct"] == 0
 
 
 def test_admin_users_distinguishes_enabled_and_recent_signins(client, db_session, auth_headers, monkeypatch):

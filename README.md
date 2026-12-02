@@ -269,7 +269,7 @@ The runner preserves generated datasets and analytics, cleans up only its tempor
 
 Admin access is granted to verified Google accounts whose email addresses are listed in the backend's comma-separated `ADMIN_EMAILS` environment variable. The backend enforces this allowlist for all admin API requests.
 
-The admin panel includes quarterly observed job-posting and JobPulse-discovery counts, plus enabled-account and successful Google sign-in activity. Sign-in history starts when this feature is deployed; older accounts have no backfilled last-sign-in timestamp. The posting-date series excludes listings without `posted_at`, reports date coverage, and omits the current incomplete quarter.
+The admin panel includes quarterly observed job-posting and JobPulse-discovery counts, skill-demand shares over time, plus enabled-account and successful Google sign-in activity. Skill demand is the share of dated job postings mentioning a skill in each quarter; the chart compares the leading skills and can be filtered interactively. Sign-in history starts when this feature is deployed; older accounts have no backfilled last-sign-in timestamp. The posting-date series excludes listings without `posted_at`, reports date coverage, and omits the current incomplete quarter.
 
 ---
 

@@ -11,6 +11,7 @@ from app.api.jobs import _to_job_out
 from app.database import get_db
 from app.models.enums import JobStatus
 from app.models.job import Job, JobSkill
+from app.models.skill import Skill
 from app.models.user import Profile, User, UserLoginActivity
 from app.schemas.job import JobOut, JobStatusUpdate
 from app.services import job_service
@@ -61,6 +62,30 @@ def _quarter_periods(today: date, count: int) -> list[dict]:
     return periods
 
 
+def _quarterly_skill_counts(db: Session, skill_ids: list[uuid.UUID], start: date, end: date):
+    if not skill_ids:
+        return []
+
+    year = extract("year", Job.posted_at)
+    month = extract("month", Job.posted_at)
+    return (
+        db.query(
+            JobSkill.skill_id.label("skill_id"),
+            year.label("year"),
+            month.label("month"),
+            func.count(func.distinct(Job.id)).label("job_count"),
+        )
+        .join(Job, Job.id == JobSkill.job_id)
+        .filter(
+            JobSkill.skill_id.in_(skill_ids),
+            Job.posted_at >= start,
+            Job.posted_at < end,
+        )
+        .group_by(JobSkill.skill_id, year, month)
+        .all()
+    )
+
+
 @router.get("/overview")
 def admin_overview(
     db: Session = Depends(get_db),
@@ -108,7 +133,7 @@ def admin_market_series(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin_user),
 ):
-    """Return observed quarterly counts for source posting and JobPulse discovery dates."""
+    """Return observed quarterly job and skill-demand series, without forecasting."""
     today = datetime.now(timezone.utc).date()
     periods = _quarter_periods(today, quarters)
     start_date = periods[0]["start"]
@@ -123,10 +148,57 @@ def admin_market_series(
         period["posted_count"] = posted_counts.get(key, 0)
         period["discovered_count"] = discovered_counts.get(key, 0)
 
+    top_skills = (
+        db.query(
+            Skill.id.label("id"),
+            Skill.name.label("name"),
+            func.count(func.distinct(Job.id)).label("total_jobs"),
+        )
+        .join(JobSkill, JobSkill.skill_id == Skill.id)
+        .join(Job, Job.id == JobSkill.job_id)
+        .filter(Job.posted_at >= start_date, Job.posted_at < end_date)
+        .group_by(Skill.id, Skill.name)
+        .order_by(func.count(func.distinct(Job.id)).desc(), Skill.name.asc())
+        .limit(8)
+        .all()
+    )
+    skill_rows = _quarterly_skill_counts(
+        db,
+        [skill.id for skill in top_skills],
+        start_date,
+        end_date,
+    )
+    skill_counts = {
+        (row.skill_id, int(row.year), (int(row.month) - 1) // 3 + 1): row.job_count
+        for row in skill_rows
+    }
+    quarter_posted_counts = {
+        (period["year"], period["quarter"]): period["posted_count"]
+        for period in periods
+    }
+    skills = []
+    for skill in top_skills:
+        points = []
+        for period in periods:
+            period_key = (period["year"], period["quarter"])
+            job_count = skill_counts.get((skill.id, *period_key), 0)
+            posted_count = quarter_posted_counts[period_key]
+            points.append({
+                "label": period["label"],
+                "job_count": job_count,
+                "demand_pct": round(job_count * 100 / posted_count, 1) if posted_count else 0,
+            })
+        skills.append({
+            "name": skill.name,
+            "total_jobs": skill.total_jobs,
+            "points": points,
+        })
+
     total_jobs = db.query(func.count(Job.id)).scalar() or 0
     dated_jobs = db.query(func.count(Job.id)).filter(Job.posted_at.isnot(None)).scalar() or 0
     return {
         "quarters": periods,
+        "skills": skills,
         "quarter_count": quarters,
         "completed_through": periods[-1]["end"] - timedelta(days=1),
         "posted_date_coverage": {
@@ -137,6 +209,7 @@ def admin_market_series(
         "series_definitions": {
             "posted_count": "Listings grouped by their source posting date (posted_at), across all statuses.",
             "discovered_count": "Listings grouped by the JobPulse record timestamp (created_at), across all statuses.",
+            "skill_demand_pct": "Distinct postings with the skill divided by all postings with a posting date in that quarter.",
         },
     }
 
