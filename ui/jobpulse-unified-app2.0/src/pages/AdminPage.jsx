@@ -1,10 +1,41 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Activity, BriefcaseBusiness, CheckCircle2, Database, RefreshCw, Search, Users } from "lucide-react";
+import {
+  Activity, BriefcaseBusiness, CheckCircle2, Database, RefreshCw, Search, Users,
+} from "lucide-react";
+import {
+  CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from "recharts";
 import { COLORS, FONTS } from "../lib/theme";
-import { getAdminJobs, getAdminOverview, updateAdminJobStatus } from "../api/client";
+import {
+  getAdminJobs, getAdminMarketSeries, getAdminOverview, getAdminUsers, updateAdminJobStatus,
+} from "../api/client";
 
 const STATUSES = ["AVAILABLE", "EXPIRED", "FILLED", "REMOVED", "UNKNOWN"];
 const PAGE_SIZE = 12;
+
+function formatDate(value, emptyLabel = "No sign-in recorded") {
+  if (!value) return emptyLabel;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "Unknown";
+  return parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}
+
+function Pagination({ page, total, loading, onPageChange }) {
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  return (
+    <div className="flex items-center justify-between gap-3 border-t px-5 py-4 text-xs"
+      style={{ borderColor: COLORS.borderLight, color: COLORS.textMuted }}>
+      <span>{total ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} of ${total.toLocaleString()}` : "0 results"}</span>
+      <div className="flex items-center gap-2">
+        <button onClick={() => onPageChange((current) => Math.max(1, current - 1))} disabled={page <= 1 || loading}
+          className="rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: COLORS.border }}>Previous</button>
+        <span>Page {page} of {totalPages}</span>
+        <button onClick={() => onPageChange((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages || loading}
+          className="rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: COLORS.border }}>Next</button>
+      </div>
+    </div>
+  );
+}
 
 function MetricCard({ icon: Icon, label, value, detail }) {
   return (
@@ -40,6 +71,14 @@ function StatusBadge({ status }) {
 
 function AdminPage() {
   const [overview, setOverview] = useState(null);
+  const [marketSeries, setMarketSeries] = useState(null);
+  const [quarterWindow, setQuarterWindow] = useState(12);
+  const [users, setUsers] = useState([]);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const [userActivity, setUserActivity] = useState("enabled");
+  const [userPage, setUserPage] = useState(1);
+  const [userQueryInput, setUserQueryInput] = useState("");
+  const [userQuery, setUserQuery] = useState("");
   const [jobs, setJobs] = useState([]);
   const [total, setTotal] = useState(0);
   const [queryInput, setQueryInput] = useState("");
@@ -47,30 +86,84 @@ function AdminPage() {
   const [status, setStatus] = useState("ALL");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [marketLoading, setMarketLoading] = useState(true);
+  const [usersLoading, setUsersLoading] = useState(true);
   const [pendingJobId, setPendingJobId] = useState(null);
   const [error, setError] = useState("");
 
-  const loadData = useCallback(async () => {
+  const loadOverview = useCallback(async () => {
+    setOverviewLoading(true);
+    setError("");
+    try {
+      setOverview(await getAdminOverview());
+    } catch (requestError) {
+      setError(requestError.message || "Unable to load platform metrics.");
+    } finally {
+      setOverviewLoading(false);
+    }
+  }, []);
+
+  const loadMarketSeries = useCallback(async () => {
+    setMarketLoading(true);
+    setError("");
+    try {
+      setMarketSeries(await getAdminMarketSeries(quarterWindow));
+    } catch (requestError) {
+      setError(requestError.message || "Unable to load quarterly market data.");
+    } finally {
+      setMarketLoading(false);
+    }
+  }, [quarterWindow]);
+
+  const loadJobs = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
-      const [nextOverview, result] = await Promise.all([
-        getAdminOverview(),
-        getAdminJobs({ query, status, page, limit: PAGE_SIZE }),
-      ]);
-      setOverview(nextOverview);
+      const result = await getAdminJobs({ query, status, page, limit: PAGE_SIZE });
       setJobs(result.jobs);
       setTotal(result.total);
     } catch (requestError) {
-      setError(requestError.message || "Unable to load admin data.");
+      setError(requestError.message || "Unable to load job listings.");
     } finally {
       setLoading(false);
     }
   }, [page, query, status]);
 
+  const loadUsers = useCallback(async () => {
+    setUsersLoading(true);
+    setError("");
+    try {
+      const result = await getAdminUsers({
+        query: userQuery,
+        activity: userActivity,
+        page: userPage,
+        limit: PAGE_SIZE,
+      });
+      setUsers(result.users);
+      setUsersTotal(result.total);
+    } catch (requestError) {
+      setError(requestError.message || "Unable to load user accounts.");
+    } finally {
+      setUsersLoading(false);
+    }
+  }, [userActivity, userPage, userQuery]);
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadOverview();
+  }, [loadOverview]);
+
+  useEffect(() => {
+    loadMarketSeries();
+  }, [loadMarketSeries]);
+
+  useEffect(() => {
+    loadJobs();
+  }, [loadJobs]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
   const applySearch = (event) => {
     event.preventDefault();
@@ -78,12 +171,25 @@ function AdminPage() {
     setQuery(queryInput.trim());
   };
 
+  const applyUserSearch = (event) => {
+    event.preventDefault();
+    setUserPage(1);
+    setUserQuery(userQueryInput.trim());
+  };
+
+  const refreshAll = () => Promise.all([
+    loadOverview(),
+    loadMarketSeries(),
+    loadJobs(),
+    loadUsers(),
+  ]);
+
   const changeJobStatus = async (jobId, nextStatus) => {
     setPendingJobId(jobId);
     setError("");
     try {
       await updateAdminJobStatus(jobId, nextStatus);
-      await loadData();
+      await Promise.all([loadJobs(), loadOverview()]);
     } catch (requestError) {
       setError(requestError.message || "Unable to update this job.");
     } finally {
@@ -93,7 +199,18 @@ function AdminPage() {
 
   const statusCounts = overview?.status_counts || {};
   const sourceCounts = overview?.source_counts || [];
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const quarterData = marketSeries?.quarters || [];
+  const postingCoverage = marketSeries?.posted_date_coverage;
+  const postedWindowTotal = quarterData.reduce((sum, point) => sum + point.posted_count, 0);
+  const peakQuarter = quarterData.reduce(
+    (peak, point) => point.posted_count > (peak?.posted_count ?? -1) ? point : peak,
+    null,
+  );
+  const latestQuarter = quarterData[quarterData.length - 1];
+  const previousQuarter = quarterData[quarterData.length - 2];
+  const quarterGrowth = previousQuarter?.posted_count
+    ? ((latestQuarter.posted_count - previousQuarter.posted_count) / previousQuarter.posted_count) * 100
+    : null;
 
   return (
     <div className="space-y-6">
@@ -101,15 +218,169 @@ function AdminPage() {
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
           style={{ borderColor: "#FECACA", background: COLORS.errorLight, color: "#B91C1C" }}>
           <span>{error}</span>
-          <button onClick={loadData} className="shrink-0 font-semibold underline">Retry</button>
+          <button onClick={refreshAll} className="shrink-0 font-semibold underline">Retry</button>
         </div>
       )}
 
       <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Platform overview">
         <MetricCard icon={BriefcaseBusiness} label="Total job listings" value={overview?.total_jobs} detail="All recorded listing statuses" />
         <MetricCard icon={CheckCircle2} label="Available jobs" value={overview?.available_jobs} detail="Visible to job seekers" />
-        <MetricCard icon={Users} label="Active accounts" value={overview?.active_users} detail={`${Number(overview?.total_users || 0).toLocaleString()} total accounts`} />
-        <MetricCard icon={Database} label="Job sources" value={overview?.source_count} detail="Distinct data providers" />
+        <MetricCard icon={Users} label="Enabled accounts" value={overview?.enabled_users} detail={`${Number(overview?.total_users || 0).toLocaleString()} total accounts`} />
+        <MetricCard icon={Activity} label="Signed in · 30 days" value={overview?.recent_users_30d} detail="Accounts with a recorded sign-in" />
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border bg-white" style={{ borderColor: COLORS.border }}>
+        <div className="flex flex-col gap-3 border-b p-5 sm:flex-row sm:items-center sm:justify-between"
+          style={{ borderColor: COLORS.borderLight }}>
+          <div>
+            <h2 className="text-base font-semibold" style={{ color: COLORS.textDark }}>Quarterly job market timeline</h2>
+            <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>
+              Observed listings only; posting date and JobPulse discovery date are shown separately.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 text-xs" style={{ color: COLORS.textSecondary }}>
+            Complete quarters
+            <select value={quarterWindow} onChange={(event) => setQuarterWindow(Number(event.target.value))}
+              aria-label="Quarterly time-series window" className="rounded-lg border bg-white px-2.5 py-2 text-sm"
+              style={{ borderColor: COLORS.border, color: COLORS.textDark }}>
+              {[8, 12, 20].map((value) => <option key={value} value={value}>{value} quarters</option>)}
+            </select>
+          </label>
+        </div>
+
+        <div className="grid gap-4 border-b p-5 sm:grid-cols-2 xl:grid-cols-4" style={{ borderColor: COLORS.borderLight }}>
+          <div>
+            <p className="text-xs" style={{ color: COLORS.textMuted }}>Dated listings in period</p>
+            <p className="mt-1 text-xl font-bold" style={{ color: COLORS.textDark }}>{postedWindowTotal.toLocaleString()}</p>
+          </div>
+          <div>
+            <p className="text-xs" style={{ color: COLORS.textMuted }}>Peak quarter by posting date</p>
+            <p className="mt-1 text-xl font-bold" style={{ color: COLORS.textDark }}>
+              {peakQuarter ? `${peakQuarter.label} · ${peakQuarter.posted_count.toLocaleString()}` : "—"}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs" style={{ color: COLORS.textMuted }}>Latest quarter change</p>
+            <p className="mt-1 text-xl font-bold" style={{
+              color: quarterGrowth == null ? COLORS.textDark : quarterGrowth >= 0 ? "#047857" : "#B91C1C",
+            }}>
+              {quarterGrowth == null ? "—" : `${quarterGrowth > 0 ? "+" : ""}${quarterGrowth.toFixed(1)}%`}
+            </p>
+            <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>
+              {latestQuarter && previousQuarter ? `${latestQuarter.label} vs ${previousQuarter.label}` : "No comparison available"}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs" style={{ color: COLORS.textMuted }}>Posting-date coverage</p>
+            <p className="mt-1 text-xl font-bold" style={{ color: COLORS.textDark }}>
+              {postingCoverage ? `${postingCoverage.coverage_pct}%` : "—"}
+            </p>
+            <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>
+              {postingCoverage ? `${postingCoverage.missing_posted_at.toLocaleString()} listings lack a posting date` : "Loading date coverage"}
+            </p>
+          </div>
+        </div>
+
+        <div className="p-5">
+          {marketLoading && <p className="py-16 text-center text-sm" style={{ color: COLORS.textMuted }}>Loading quarterly series...</p>}
+          {!marketLoading && quarterData.length > 0 && (
+            <div className="h-[320px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={quarterData} margin={{ top: 8, right: 16, left: -12, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={COLORS.borderLight} />
+                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: COLORS.textMuted }} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: COLORS.textMuted }} />
+                  <Tooltip
+                    contentStyle={{ borderRadius: 12, borderColor: COLORS.border, fontSize: 12 }}
+                    formatter={(value, name) => [Number(value).toLocaleString(), name]}
+                  />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Line type="monotone" dataKey="posted_count" name="By source posting date"
+                    stroke={COLORS.accent} strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                  <Line type="monotone" dataKey="discovered_count" name="JobPulse record date"
+                    stroke="#2563EB" strokeWidth={2.5} dot={{ r: 3 }} activeDot={{ r: 5 }} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+          {!marketLoading && quarterData.length === 0 && (
+            <p className="py-16 text-center text-sm" style={{ color: COLORS.textMuted }}>No quarterly data is available.</p>
+          )}
+          <p className="mt-3 text-xs leading-relaxed" style={{ color: COLORS.textMuted }}>
+            Includes all listing statuses and only complete quarters through {marketSeries?.completed_through || "—"}.
+            Missing source posting dates are excluded from that series; JobPulse discovery uses each record’s creation timestamp.
+          </p>
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-2xl border bg-white" style={{ borderColor: COLORS.border }}>
+        <div className="flex flex-col gap-4 border-b p-5 sm:flex-row sm:items-center sm:justify-between"
+          style={{ borderColor: COLORS.borderLight }}>
+          <div>
+            <h2 className="text-base font-semibold" style={{ color: COLORS.textDark }}>User accounts</h2>
+            <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>
+              Account enabled state and most recent successful Google sign-in.
+            </p>
+          </div>
+          <select value={userActivity} onChange={(event) => { setUserActivity(event.target.value); setUserPage(1); }}
+            aria-label="Filter user accounts" className="rounded-xl border bg-white px-3 py-2.5 text-sm"
+            style={{ borderColor: COLORS.border, color: COLORS.textDark }}>
+            <option value="enabled">Enabled accounts</option>
+            <option value="recent">Signed in · 30 days</option>
+            <option value="all">All accounts</option>
+          </select>
+        </div>
+
+        <form onSubmit={applyUserSearch} className="flex gap-3 border-b p-4" style={{ borderColor: COLORS.borderLight }}>
+          <label className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border px-3 py-2.5"
+            style={{ borderColor: COLORS.border }}>
+            <Search size={16} style={{ color: COLORS.textMuted }} />
+            <input value={userQueryInput} onChange={(event) => setUserQueryInput(event.target.value)}
+              placeholder="Search name or email" aria-label="Search users"
+              className="min-w-0 flex-1 bg-transparent text-sm outline-none" style={{ color: COLORS.textDark }} />
+          </label>
+          <button type="submit" className="rounded-xl px-4 py-2.5 text-sm font-semibold text-white"
+            style={{ background: COLORS.accent }}>Search</button>
+        </form>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[620px] text-left text-sm">
+            <thead style={{ background: COLORS.surfaceSecondary, color: COLORS.textMuted }}>
+              <tr>
+                <th className="px-5 py-3 font-medium">User</th>
+                <th className="px-4 py-3 font-medium">Account status</th>
+                <th className="px-4 py-3 font-medium">Joined</th>
+                <th className="px-5 py-3 font-medium">Last sign-in</th>
+              </tr>
+            </thead>
+            <tbody>
+              {usersLoading && <tr><td colSpan="4" className="px-5 py-12 text-center" style={{ color: COLORS.textMuted }}>Loading users...</td></tr>}
+              {!usersLoading && users.length === 0 && <tr><td colSpan="4" className="px-5 py-12 text-center" style={{ color: COLORS.textMuted }}>No users match this filter.</td></tr>}
+              {!usersLoading && users.map((account) => (
+                <tr key={account.id} className="border-t" style={{ borderColor: COLORS.borderLight }}>
+                  <td className="px-5 py-4">
+                    <p className="font-semibold" style={{ color: COLORS.textDark }}>{account.name || "Unnamed user"}</p>
+                    <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>{account.email}</p>
+                  </td>
+                  <td className="px-4 py-4">
+                    <span className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                      style={{
+                        background: account.is_active ? COLORS.successLight : COLORS.errorLight,
+                        color: account.is_active ? "#047857" : "#B91C1C",
+                      }}>
+                      {account.is_active ? "Enabled" : "Disabled"}
+                    </span>
+                  </td>
+                  <td className="px-4 py-4 text-xs" style={{ color: COLORS.textSecondary }}>{formatDate(account.created_at, "Unknown")}</td>
+                  <td className="px-5 py-4 text-xs" style={{ color: account.last_login_at ? COLORS.textSecondary : COLORS.textMuted }}>
+                    {formatDate(account.last_login_at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination page={userPage} total={usersTotal} loading={usersLoading} onPageChange={setUserPage} />
       </section>
 
       <section className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_minmax(260px,0.8fr)]">
@@ -120,7 +391,7 @@ function AdminPage() {
               <h2 className="text-base font-semibold" style={{ color: COLORS.textDark }}>Job listings</h2>
               <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>Search, review, and update listing status.</p>
             </div>
-            <button onClick={loadData} disabled={loading}
+            <button onClick={refreshAll} disabled={loading || overviewLoading || marketLoading || usersLoading}
               className="inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-50"
               style={{ borderColor: COLORS.border, color: COLORS.textSecondary }}>
               <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> Refresh
@@ -190,17 +461,7 @@ function AdminPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between gap-3 border-t px-5 py-4 text-xs"
-            style={{ borderColor: COLORS.borderLight, color: COLORS.textMuted }}>
-            <span>{total ? `${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total)} of ${total.toLocaleString()} listings` : "0 listings"}</span>
-            <div className="flex items-center gap-2">
-              <button onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1 || loading}
-                className="rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: COLORS.border }}>Previous</button>
-              <span>Page {page} of {totalPages}</span>
-              <button onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages || loading}
-                className="rounded-lg border px-3 py-1.5 disabled:opacity-40" style={{ borderColor: COLORS.border }}>Next</button>
-            </div>
-          </div>
+          <Pagination page={page} total={total} loading={loading} onPageChange={setPage} />
         </div>
 
         <aside className="space-y-5">

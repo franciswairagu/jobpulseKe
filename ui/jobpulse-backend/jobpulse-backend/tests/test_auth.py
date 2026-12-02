@@ -6,6 +6,7 @@ import pytest
 from app.core.google_auth import GoogleAuthUnavailable, verify_google_id_token
 from app.core.config import get_settings
 from app.core.security import create_refresh_token
+from app.models.user import UserLoginActivity
 
 
 def test_password_auth_endpoints_are_disabled(client):
@@ -22,7 +23,7 @@ def test_password_auth_endpoints_are_disabled(client):
     assert login.status_code == 410
 
 
-def test_google_login_creates_verified_account(client, monkeypatch):
+def test_google_login_creates_verified_account_and_records_signin(client, db_session, monkeypatch):
     monkeypatch.setattr(get_settings(), "GOOGLE_CLIENT_ID", "test-client-id")
     monkeypatch.setattr(
         auth_api,
@@ -46,6 +47,8 @@ def test_google_login_creates_verified_account(client, monkeypatch):
     assert profile.status_code == 200
     assert profile.json()["email"] == "new.user@gmail.com"
     assert profile.json()["name"] == "New User"
+    activity = db_session.query(UserLoginActivity).one()
+    assert activity.last_login_at is not None
 
 
 def test_google_login_rejects_unverified_email(client, monkeypatch):

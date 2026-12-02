@@ -18,7 +18,7 @@ spec asked for. Nothing here fabricates a prediction.
 | **Tech-category classification** | ⚠️ Conditionally real | The actual TF-IDF+LogisticRegression classifier from the notebook, loaded from `CV_CATEGORY_MODEL_PATH` **only if that `.joblib` artifact exists**. It doesn't exist in this project right now (never uploaded/trained here), so `tech_category`/`tech_category_confidence` are `null` and `classifier_available: false` on every response. This is never faked. |
 | **CV score (0-100)** | ❌ Not a model output | The notebook's CV analysis never produced a score, strengths, or weaknesses. `cv_score` is a documented, deterministic composite (`app/services/cv_service.py::compute_cv_score`) built from real extracted signals (skill breadth, experience, education, certs). Every API response marks it `score_type: "deterministic_composite"` so it can't be mistaken for ML output. |
 | **Recommendation engine** | ✅ Real, uploaded verbatim | `app/recommender/` = your uploaded `src/recommender/` package (`JobRecommender`, `CandidateProfile`, `SkillMatcher`, `resources.py`) with only import paths adjusted for this layout. It's a deterministic hybrid weighted scorer (skills/experience/location), not a trained ML model, and is used exactly as provided - no rescoring, no retraining. |
-| **Time-series / job-availability model** | ❌ Descoped (your decision) | No forecasting model exists - the pipeline's own `run_time_series_component.py` says it was rescoped to a reliability audit + market composition report because `date_posted` coverage wasn't trustworthy. Per your decision, job availability is tracked via **CRUD status + `JobStatusHistory`** only. `market_insights` are real DB aggregates, never predictions. |
+| **Quarterly market analysis** | ✅ Observed aggregates, no forecasting | The admin market series groups listings by source `posted_at` and JobPulse `created_at`, reports posting-date coverage, and excludes the incomplete current quarter. Counts are historical database observations, not predictions. Availability remains **CRUD status + `JobStatusHistory`**. |
 | **Salary parsing** | ✅ Fixed | The known pipeline bug (African currency symbols like KSh/₦ not recognized) is fixed in `app/services/salary_parser.py`, which recognizes KES, NGN, GHS, ZAR, UGX, TZS alongside USD/EUR/GBP. A parsed salary is only marked `salary_reliable: true` when a currency was unambiguously detected. |
 | **AI Assistant (spec section 24)** | Not built | Out of scope for this pass - no LLM wrapper included. The architecture (`ModelPrediction` audit table, clean adapter interfaces) is ready for one to sit on top later without touching the three components above. |
 
@@ -105,6 +105,7 @@ Tests run against a fresh SQLite DB per test (no Postgres/Redis required).
 | Endpoint | Purpose |
 |---|---|
 | `GET /api/auth/config`, `POST /api/auth/google`, `POST /api/auth/refresh`, `GET /api/auth/me` | Google sign-in and JWT auth |
+| `GET /api/admin/market-series`, `GET /api/admin/users` | Admin-only quarterly market series and user activity |
 | `GET/PATCH /api/profile` | View/update the signed-in user's profile and latest CV metadata |
 | `POST /api/cv/upload` → `POST /api/cv/{id}/analyze` → `GET /api/cv/{id}/status` → `GET /api/cv/{id}` | CV pipeline |
 | `GET /api/cv/latest`, `GET /api/cv/{id}/file` | Restore analysis and download the user's saved CV |
@@ -123,5 +124,5 @@ Tests run against a fresh SQLite DB per test (no Postgres/Redis required).
 1. **Trained classifier artifact** → drop the `.joblib` at `CV_CATEGORY_MODEL_PATH`. No code changes needed; `classifier_available` flips to `true` automatically.
 2. **Real `src/nlp/skill_extractor.py`** (if it exists) → replace `app/ml/preprocessing/skill_extractor.py`, keeping the `get_extractor().extract_skills()/.extract_years_experience()` interface.
 3. **Real time-series model**, if one gets built later → add a new adapter under `app/ml/adapters/`, register it in `app/ml/registry/registry.py`, and extend `market_insights()` - the CRUD status system underneath doesn't need to change.
-4. **Alembic migrations** - currently using `Base.metadata.create_all()` for simplicity; swap to Alembic before this touches a real production database with existing data.
+4. **Alembic migrations** - currently using `Base.metadata.create_all()` for simplicity; swap to Alembic before adding further schema migrations to production. The user sign-in activity feature adds a separate table, which `create_all()` creates on existing installations.
 5. **Token revocation** - `/api/auth/logout` is currently a no-op (stateless JWT). Add a Redis blacklist if server-side revocation is required.

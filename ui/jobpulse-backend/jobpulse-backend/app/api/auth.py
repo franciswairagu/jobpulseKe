@@ -1,5 +1,6 @@
 import secrets
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
@@ -11,7 +12,7 @@ from app.core.config import get_settings
 from app.core.google_auth import GoogleAuthUnavailable, verify_google_id_token
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password
 from app.database import get_db
-from app.models.user import Profile, User
+from app.models.user import Profile, User, UserLoginActivity
 from app.schemas.auth import RefreshRequest, TokenPair, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -68,6 +69,13 @@ def google_login(payload: GoogleLoginRequest, db: Session = Depends(get_db)):
         db.add(Profile(user_id=user.id, name=claims.get("name")))
     elif not user.profile:
         db.add(Profile(user_id=user.id, name=claims.get("name")))
+
+    login_activity = db.get(UserLoginActivity, user.id)
+    if login_activity is None:
+        login_activity = UserLoginActivity(user_id=user.id, last_login_at=datetime.now(timezone.utc))
+        db.add(login_activity)
+    else:
+        login_activity.last_login_at = datetime.now(timezone.utc)
 
     db.commit()
     db.refresh(user)

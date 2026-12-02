@@ -269,6 +269,8 @@ The runner preserves generated datasets and analytics, cleans up only its tempor
 
 Admin access is granted to verified Google accounts whose email addresses are listed in the backend's comma-separated `ADMIN_EMAILS` environment variable. The backend enforces this allowlist for all admin API requests.
 
+The admin panel includes quarterly observed job-posting and JobPulse-discovery counts, plus enabled-account and successful Google sign-in activity. Sign-in history starts when this feature is deployed; older accounts have no backfilled last-sign-in timestamp. The posting-date series excludes listings without `posted_at`, reports date coverage, and omits the current incomplete quarter.
+
 ---
 
 ## 🔌 API Endpoints
@@ -279,6 +281,8 @@ Admin access is granted to verified Google accounts whose email addresses are li
 | `/api/auth/google` | POST | Verify Google ID token and sign in or create account |
 | `/api/auth/me` | GET | Get current user profile |
 | `/api/admin/overview` | GET | Admin-only platform and job-source metrics |
+| `/api/admin/market-series` | GET | Admin-only complete-quarter job posting/discovery series and posting-date coverage |
+| `/api/admin/users` | GET | Admin-only searchable accounts with enabled state and last sign-in |
 | `/api/admin/jobs` | GET | Admin-only searchable and filterable job listings |
 | `/api/admin/jobs/{id}/status` | PATCH | Admin-only job status update with status history |
 | `/api/profile` | GET/PATCH | View/update the signed-in user's profile and CV metadata |

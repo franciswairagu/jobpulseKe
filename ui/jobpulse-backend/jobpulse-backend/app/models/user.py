@@ -22,6 +22,15 @@ class User(Base):
     user_skills: Mapped[list["UserSkill"]] = relationship(back_populates="user", cascade="all, delete-orphan")
 
 
+class UserLoginActivity(Base):
+    __tablename__ = "user_login_activity"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    last_login_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 class Profile(Base):
     __tablename__ = "profiles"
 

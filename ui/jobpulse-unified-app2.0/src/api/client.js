@@ -89,6 +89,21 @@ export async function getAdminOverview() {
   return apiFetch("/api/admin/overview");
 }
 
+export async function getAdminMarketSeries(quarters = 12) {
+  const params = new URLSearchParams({ quarters: String(quarters) });
+  return apiFetch(`/api/admin/market-series?${params}`);
+}
+
+export async function getAdminUsers({ query = "", activity = "enabled", page = 1, limit = 12 } = {}) {
+  const params = new URLSearchParams({
+    activity,
+    page: String(page),
+    limit: String(limit),
+  });
+  if (query.trim()) params.set("q", query.trim());
+  return apiFetch(`/api/admin/users?${params}`);
+}
+
 export async function getAdminJobs({ query = "", status = "ALL", page = 1, limit = 12 } = {}) {
   const params = new URLSearchParams({ page: String(page), limit: String(limit) });
   if (query.trim()) params.set("q", query.trim());
