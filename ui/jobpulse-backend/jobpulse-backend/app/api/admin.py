@@ -86,6 +86,30 @@ def _quarterly_skill_counts(db: Session, skill_ids: list[uuid.UUID], start: date
     )
 
 
+def _quarterly_role_counts(db: Session, role_keys: list[str], start: date, end: date):
+    if not role_keys:
+        return []
+
+    title_key = func.lower(func.trim(Job.title))
+    year = extract("year", Job.posted_at)
+    month = extract("month", Job.posted_at)
+    return (
+        db.query(
+            title_key.label("role_key"),
+            year.label("year"),
+            month.label("month"),
+            func.count(Job.id).label("job_count"),
+        )
+        .filter(
+            title_key.in_(role_keys),
+            Job.posted_at >= start,
+            Job.posted_at < end,
+        )
+        .group_by(title_key, year, month)
+        .all()
+    )
+
+
 @router.get("/overview")
 def admin_overview(
     db: Session = Depends(get_db),
@@ -133,7 +157,7 @@ def admin_market_series(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin_user),
 ):
-    """Return observed quarterly job and skill-demand series, without forecasting."""
+    """Return observed quarterly job, skill, and exact-title demand series."""
     today = datetime.now(timezone.utc).date()
     periods = _quarter_periods(today, quarters)
     start_date = periods[0]["start"]
@@ -194,11 +218,58 @@ def admin_market_series(
             "points": points,
         })
 
+    role_key = func.lower(func.trim(Job.title))
+    top_roles = (
+        db.query(
+            role_key.label("role_key"),
+            func.min(func.trim(Job.title)).label("name"),
+            func.count(Job.id).label("total_jobs"),
+        )
+        .filter(
+            Job.title.isnot(None),
+            role_key != "",
+            Job.posted_at >= start_date,
+            Job.posted_at < end_date,
+        )
+        .group_by(role_key)
+        .order_by(func.count(Job.id).desc(), role_key.asc())
+        .limit(8)
+        .all()
+    )
+    role_rows = _quarterly_role_counts(
+        db,
+        [role.role_key for role in top_roles],
+        start_date,
+        end_date,
+    )
+    role_counts = {
+        (row.role_key, int(row.year), (int(row.month) - 1) // 3 + 1): row.job_count
+        for row in role_rows
+    }
+    roles = []
+    for role in top_roles:
+        points = []
+        for period in periods:
+            period_key = (period["year"], period["quarter"])
+            job_count = role_counts.get((role.role_key, *period_key), 0)
+            posted_count = quarter_posted_counts[period_key]
+            points.append({
+                "label": period["label"],
+                "job_count": job_count,
+                "demand_pct": round(job_count * 100 / posted_count, 1) if posted_count else 0,
+            })
+        roles.append({
+            "name": role.name,
+            "total_jobs": role.total_jobs,
+            "points": points,
+        })
+
     total_jobs = db.query(func.count(Job.id)).scalar() or 0
     dated_jobs = db.query(func.count(Job.id)).filter(Job.posted_at.isnot(None)).scalar() or 0
     return {
         "quarters": periods,
         "skills": skills,
+        "roles": roles,
         "quarter_count": quarters,
         "completed_through": periods[-1]["end"] - timedelta(days=1),
         "posted_date_coverage": {
@@ -210,6 +281,7 @@ def admin_market_series(
             "posted_count": "Listings grouped by their source posting date (posted_at), across all statuses.",
             "discovered_count": "Listings grouped by the JobPulse record timestamp (created_at), across all statuses.",
             "skill_demand_pct": "Distinct postings with the skill divided by all postings with a posting date in that quarter.",
+            "role_demand_pct": "Postings with the exact job title divided by all postings with a posting date in that quarter. Title matching is case-insensitive and trims surrounding whitespace.",
         },
     }
 

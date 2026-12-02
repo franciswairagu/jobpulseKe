@@ -13,7 +13,7 @@ import {
 const STATUSES = ["AVAILABLE", "EXPIRED", "FILLED", "REMOVED", "UNKNOWN"];
 const PAGE_SIZE = 12;
 const EMPTY_SKILLS = [];
-const SKILL_COLORS = ["#FA510F", "#2563EB", "#059669", "#9333EA", "#D97706", "#0891B2", "#DB2777", "#4F46E5"];
+const DEMAND_COLORS = ["#FA510F", "#2563EB", "#059669", "#9333EA", "#D97706", "#0891B2", "#DB2777", "#4F46E5"];
 
 function formatDate(value, emptyLabel = "No sign-in recorded") {
   if (!value) return emptyLabel;
@@ -75,7 +75,9 @@ function AdminPage() {
   const [overview, setOverview] = useState(null);
   const [marketSeries, setMarketSeries] = useState(null);
   const [quarterWindow, setQuarterWindow] = useState(12);
+  const [demandType, setDemandType] = useState("skills");
   const [selectedSkillNames, setSelectedSkillNames] = useState([]);
+  const [selectedRoleNames, setSelectedRoleNames] = useState([]);
   const [users, setUsers] = useState([]);
   const [usersTotal, setUsersTotal] = useState(0);
   const [userActivity, setUserActivity] = useState("enabled");
@@ -161,6 +163,7 @@ function AdminPage() {
   }, [loadMarketSeries]);
 
   const skillSeries = marketSeries?.skills ?? EMPTY_SKILLS;
+  const roleSeries = marketSeries?.roles ?? EMPTY_SKILLS;
 
   useEffect(() => {
     if (skillSeries.length === 0) {
@@ -173,6 +176,18 @@ function AdminPage() {
       return retained.length ? retained : skillSeries.slice(0, 5).map(({ name }) => name);
     });
   }, [skillSeries]);
+
+  useEffect(() => {
+    if (roleSeries.length === 0) {
+      setSelectedRoleNames([]);
+      return;
+    }
+    setSelectedRoleNames((current) => {
+      const availableNames = new Set(roleSeries.map(({ name }) => name));
+      const retained = current.filter((name) => availableNames.has(name));
+      return retained.length ? retained : roleSeries.slice(0, 5).map(({ name }) => name);
+    });
+  }, [roleSeries]);
 
   useEffect(() => {
     loadJobs();
@@ -219,14 +234,18 @@ function AdminPage() {
   const quarterData = marketSeries?.quarters || [];
   const postingCoverage = marketSeries?.posted_date_coverage;
   const postedWindowTotal = quarterData.reduce((sum, point) => sum + point.posted_count, 0);
-  const selectedSkills = skillSeries.filter(({ name }) => selectedSkillNames.includes(name));
-  const skillChartData = quarterData.map((quarter, quarterIndex) => {
+  const demandSeries = demandType === "skills" ? skillSeries : roleSeries;
+  const selectedDemandNames = demandType === "skills" ? selectedSkillNames : selectedRoleNames;
+  const setSelectedDemandNames = demandType === "skills" ? setSelectedSkillNames : setSelectedRoleNames;
+  const selectedDemand = demandSeries.filter(({ name }) => selectedDemandNames.includes(name));
+  const demandChartData = quarterData.map((quarter, quarterIndex) => {
     const point = { label: quarter.label };
-    selectedSkills.forEach((skill, skillIndex) => {
-      point[`skill_${skillIndex}`] = skill.points[quarterIndex]?.demand_pct ?? 0;
+    selectedDemand.forEach((series, seriesIndex) => {
+      point[`series_${seriesIndex}`] = series.points[quarterIndex]?.demand_pct ?? 0;
     });
     return point;
   });
+  const demandTypeLabel = demandType === "skills" ? "skills" : "exact job titles";
   const peakQuarter = quarterData.reduce(
     (peak, point) => point.posted_count > (peak?.posted_count ?? -1) ? point : peak,
     null,
@@ -337,42 +356,66 @@ function AdminPage() {
           </p>
 
           <div className="mt-6 border-t pt-5" style={{ borderColor: COLORS.borderLight }}>
-            <div className="flex flex-col gap-1">
-              <h3 className="text-sm font-semibold" style={{ color: COLORS.textDark }}>Skill demand over time</h3>
-              <p className="text-xs" style={{ color: COLORS.textMuted }}>
-                Share of dated job postings mentioning each skill in the quarter. Compare up to eight leading skills.
-              </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1">
+                <h3 className="text-sm font-semibold" style={{ color: COLORS.textDark }}>Demand over time</h3>
+                <p className="text-xs" style={{ color: COLORS.textMuted }}>
+                  Share of dated job postings matching each {demandType === "skills" ? "skill" : "job title"} in the quarter.
+                  {demandType === "roles" ? " Titles retain seniority and other wording." : " Compare up to eight leading skills."}
+                </p>
+              </div>
+              <div className="inline-flex self-start rounded-lg border p-1 sm:self-auto" role="group" aria-label="Demand chart type"
+                style={{ borderColor: COLORS.border }}>
+                {[
+                  { value: "skills", label: "Skills" },
+                  { value: "roles", label: "Roles" },
+                ].map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={demandType === option.value}
+                    onClick={() => setDemandType(option.value)}
+                    className="rounded-md px-3 py-1.5 text-xs font-medium"
+                    style={{
+                      background: demandType === option.value ? COLORS.lightBlue : "transparent",
+                      color: demandType === option.value ? COLORS.accent : COLORS.textSecondary,
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
-            {skillSeries.length > 0 && (
+            {demandSeries.length > 0 && (
               <fieldset className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
-                <legend className="sr-only">Skills to show in the quarterly demand chart</legend>
-                {skillSeries.map((skill, index) => {
-                  const checked = selectedSkillNames.includes(skill.name);
+                <legend className="sr-only">Select {demandTypeLabel} to show in the quarterly demand chart</legend>
+                {demandSeries.map((series, index) => {
+                  const checked = selectedDemandNames.includes(series.name);
                   return (
-                    <label key={skill.name} className="inline-flex cursor-pointer items-center gap-2 text-xs"
+                    <label key={series.name} className="inline-flex cursor-pointer items-center gap-2 text-xs"
                       style={{ color: COLORS.textSecondary }}>
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={checked && selectedSkillNames.length === 1}
-                        onChange={() => setSelectedSkillNames((current) => (
-                          current.includes(skill.name)
-                            ? current.filter((name) => name !== skill.name)
-                            : [...current, skill.name]
+                        disabled={checked && selectedDemandNames.length === 1}
+                        onChange={() => setSelectedDemandNames((current) => (
+                          current.includes(series.name)
+                            ? current.filter((name) => name !== series.name)
+                            : [...current, series.name]
                         ))}
                         className="h-3.5 w-3.5 rounded"
-                        style={{ accentColor: SKILL_COLORS[index % SKILL_COLORS.length] }}
+                        style={{ accentColor: DEMAND_COLORS[index % DEMAND_COLORS.length] }}
                       />
-                      <span>{skill.name}</span>
+                      <span>{series.name}</span>
                     </label>
                   );
                 })}
               </fieldset>
             )}
-            {skillSeries.length > 0 && selectedSkills.length > 0 && (
+            {demandSeries.length > 0 && selectedDemand.length > 0 && (
               <div className="mt-4 h-[290px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={skillChartData} margin={{ top: 8, right: 16, left: -12, bottom: 4 }}>
+                  <LineChart data={demandChartData} margin={{ top: 8, right: 16, left: -12, bottom: 4 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke={COLORS.borderLight} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: COLORS.textMuted }} />
                     <YAxis
@@ -385,13 +428,13 @@ function AdminPage() {
                       formatter={(value, name) => [`${Number(value).toFixed(1)}% of postings`, name]}
                     />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
-                    {selectedSkills.map((skill, index) => (
+                    {selectedDemand.map((series, index) => (
                       <Line
-                        key={skill.name}
+                        key={series.name}
                         type="monotone"
-                        dataKey={`skill_${index}`}
-                        name={skill.name}
-                        stroke={SKILL_COLORS[index % SKILL_COLORS.length]}
+                        dataKey={`series_${index}`}
+                        name={series.name}
+                        stroke={DEMAND_COLORS[index % DEMAND_COLORS.length]}
                         strokeWidth={2.5}
                         dot={{ r: 3 }}
                         activeDot={{ r: 5 }}
@@ -401,9 +444,9 @@ function AdminPage() {
                 </ResponsiveContainer>
               </div>
             )}
-            {!marketLoading && skillSeries.length === 0 && (
+            {!marketLoading && demandSeries.length === 0 && (
               <p className="py-12 text-center text-sm" style={{ color: COLORS.textMuted }}>
-                No skill data is available for listings with posting dates in this period.
+                No {demandTypeLabel} data is available for listings with posting dates in this period.
               </p>
             )}
           </div>
