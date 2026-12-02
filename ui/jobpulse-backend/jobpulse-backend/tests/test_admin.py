@@ -191,6 +191,54 @@ def test_admin_market_series_uses_posted_and_discovered_dates(client, db_session
     assert zero_posting_quarter["demand_pct"] == 0
 
 
+def test_admin_market_series_tracks_exact_role_titles(client, db_session, auth_headers, monkeypatch):
+    monkeypatch.setattr(get_settings(), "ADMIN_EMAILS", ["admin@example.com"])
+    today = datetime.now(timezone.utc).date()
+    current_quarter_start = date(today.year, ((today.month - 1) // 3) * 3 + 1, 1)
+    last_quarter_end = current_quarter_start
+    last_quarter_start = date(
+        (last_quarter_end - timedelta(days=1)).year,
+        (((last_quarter_end - timedelta(days=1)).month - 1) // 3) * 3 + 1,
+        1,
+    )
+    db_session.add_all([
+        Job(
+            title=title,
+            source="test",
+            source_job_id=source_job_id,
+            status=JobStatus.AVAILABLE,
+            posted_at=last_quarter_start + timedelta(days=day),
+        )
+        for title, source_job_id, day in [
+            ("Data Engineer", "data-engineer-1", 1),
+            ("Data Engineer ", "data-engineer-2", 2),
+            ("Senior Data Engineer", "senior-data-engineer", 3),
+        ]
+    ])
+    db_session.commit()
+
+    response = client.get(
+        "/api/admin/market-series?quarters=12",
+        headers=auth_headers("admin@example.com"),
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    roles = {role["name"]: role for role in payload["roles"]}
+    assert set(roles) == {"Data Engineer", "Senior Data Engineer"}
+    quarter_label = f"Q{(last_quarter_start.month - 1) // 3 + 1} {last_quarter_start.year}"
+    data_engineer_point = next(point for point in roles["Data Engineer"]["points"] if point["label"] == quarter_label)
+    senior_data_engineer_point = next(
+        point for point in roles["Senior Data Engineer"]["points"] if point["label"] == quarter_label
+    )
+    zero_posting_quarter = next(
+        point for point in roles["Data Engineer"]["points"] if point["label"] != quarter_label
+    )
+    assert data_engineer_point == {"label": quarter_label, "job_count": 2, "demand_pct": 66.7}
+    assert senior_data_engineer_point == {"label": quarter_label, "job_count": 1, "demand_pct": 33.3}
+    assert zero_posting_quarter["demand_pct"] == 0
+
+
 def test_admin_users_distinguishes_enabled_and_recent_signins(client, db_session, auth_headers, monkeypatch):
     monkeypatch.setattr(get_settings(), "ADMIN_EMAILS", ["admin@example.com"])
     now = datetime.now(timezone.utc)
