@@ -121,6 +121,7 @@ pip install -r requirements.txt
 export DATABASE_URL="sqlite:///./jobpulse.db"
 export SECRET_KEY="dev-secret-change-in-production"
 export GOOGLE_CLIENT_ID="your-google-web-client-id"
+export ADMIN_EMAILS="admin@example.com"
 
 # Start the backend server
 uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
@@ -131,6 +132,7 @@ On **Windows cmd** (without bash), set env vars with:
 set DATABASE_URL=sqlite:///./jobpulse.db
 set SECRET_KEY=dev-secret-change-in-production
 set GOOGLE_CLIENT_ID=your-google-web-client-id
+set ADMIN_EMAILS=admin@example.com
 ```
 
 On **Windows PowerShell**:
@@ -138,6 +140,7 @@ On **Windows PowerShell**:
 $env:DATABASE_URL="sqlite:///./jobpulse.db"
 $env:SECRET_KEY="dev-secret-change-in-production"
 $env:GOOGLE_CLIENT_ID="your-google-web-client-id"
+$env:ADMIN_EMAILS="admin@example.com"
 ```
 
 #### Terminal 2 — Frontend
@@ -261,7 +264,10 @@ The runner preserves generated datasets and analytics, cleans up only its tempor
 | Skills Explorer | `/skills` | Searchable/filterable table of all skills with demand %, growth rate |
 | Career Insights | `/career-insights` | Career progression paths, skills by seniority, geographic demand, remote scores |
 | AI Assistant | `/assistant` | RAG-powered chatbot with streaming responses for market questions |
+| Admin panel | Admin-only navigation | Platform overview and searchable job status management |
 | Auth | `/auth` | Sign in or create an account with verified Google sign-in |
+
+Admin access is granted to verified Google accounts whose email addresses are listed in the backend's comma-separated `ADMIN_EMAILS` environment variable. The backend enforces this allowlist for all admin API requests.
 
 ---
 
@@ -272,6 +278,9 @@ The runner preserves generated datasets and analytics, cleans up only its tempor
 | `/api/auth/config` | GET | Public Google OAuth client configuration |
 | `/api/auth/google` | POST | Verify Google ID token and sign in or create account |
 | `/api/auth/me` | GET | Get current user profile |
+| `/api/admin/overview` | GET | Admin-only platform and job-source metrics |
+| `/api/admin/jobs` | GET | Admin-only searchable and filterable job listings |
+| `/api/admin/jobs/{id}/status` | PATCH | Admin-only job status update with status history |
 | `/api/profile` | GET/PATCH | View/update the signed-in user's profile and CV metadata |
 | `/api/cv/upload` | POST | Upload CV for analysis |
 | `/api/cv/latest` | GET | Restore the latest saved CV analysis after sign-in |

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin_user
 from app.core.config import get_settings
 from app.database import get_db
 from app.models.enums import JobStatus
@@ -79,7 +79,7 @@ def set_job_status(
     job_id: uuid.UUID,
     payload: JobStatusUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin_user),
 ):
     try:
         status_enum = JobStatus(payload.status)
@@ -96,7 +96,7 @@ def set_job_status(
 async def ingest_jobs(
     file: UploadFile | None = None,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_admin_user),
 ):
     """Ingest jobs from an uploaded CSV/Parquet, or from JOB_DATASET_PATH
     if no file is provided. Expects the pipeline's STANDARD_COLUMNS schema."""
@@ -177,7 +177,7 @@ async def ingest_jobs_automated(
 
 
 @router.post("/maintenance/mark-stale")
-def mark_stale(cutoff_days: int = 30, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+def mark_stale(cutoff_days: int = 30, db: Session = Depends(get_db), current_user: User = Depends(get_current_admin_user)):
     count = job_service.mark_stale_jobs_removed(db, cutoff_days=cutoff_days)
     return {"marked_removed": count}
 

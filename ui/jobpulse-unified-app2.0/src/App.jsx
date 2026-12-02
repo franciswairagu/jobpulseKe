@@ -9,6 +9,7 @@ import AuthPage from "./pages/AuthPage";
 import LandingPage from "./pages/LandingPage";
 import AboutPage from "./pages/AboutPage";
 import ProfilePage from "./pages/ProfilePage";
+import AdminPage from "./pages/AdminPage";
 import AiAssistantWidget from "./components/shared/AiAssistantWidget";
 import { useAuth, useAuthActions } from "./state/AuthContext";
 import { fetchMe } from "./api/client";
@@ -21,10 +22,11 @@ const PAGE_META = {
   "ai-assistant": { title: "AI Assistant", subtitle: "Ask questions about the African tech job market" },
   about: { title: "About JobPulse", subtitle: "Empowering Africa's tech workforce" },
   profile: { title: "Your Profile", subtitle: "Your account details and saved CV" },
+  admin: { title: "Admin panel", subtitle: "Platform operations and job listing management" },
 };
 
 export default function App() {
-  const { token, startupId } = useAuth();
+  const { token, startupId, user } = useAuth();
   const { logout, setStartupId, setUser } = useAuthActions();
   const [activeKey, setActiveKey] = useState("dashboard");
   const [checkingStartup, setCheckingStartup] = useState(true);
@@ -154,6 +156,7 @@ export default function App() {
       {activeKey === "ai-assistant" && <AssistantPage />}
       {activeKey === "about" && <AboutPage />}
       {activeKey === "profile" && <ProfilePage />}
+      {activeKey === "admin" && user?.is_admin && <AdminPage />}
     </AppShell>
     <AiAssistantWidget />
   </>

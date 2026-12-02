@@ -85,6 +85,24 @@ export async function fetchMe() {
   return apiFetch("/api/auth/me");
 }
 
+export async function getAdminOverview() {
+  return apiFetch("/api/admin/overview");
+}
+
+export async function getAdminJobs({ query = "", status = "ALL", page = 1, limit = 12 } = {}) {
+  const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+  if (query.trim()) params.set("q", query.trim());
+  if (status !== "ALL") params.set("status", status);
+  return apiFetch(`/api/admin/jobs?${params}`);
+}
+
+export async function updateAdminJobStatus(jobId, status) {
+  return apiFetch(`/api/admin/jobs/${jobId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+}
+
 export async function getProfile() {
   return apiFetch("/api/profile");
 }

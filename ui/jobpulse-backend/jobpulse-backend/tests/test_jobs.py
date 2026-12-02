@@ -229,11 +229,14 @@ def test_job_status_update_requires_auth(client, db_session):
     assert r.status_code == 401
 
 
-def test_job_status_update_records_history(client, db_session, auth_headers):
+def test_job_status_update_records_history(client, db_session, auth_headers, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "ADMIN_EMAILS", ["admin@example.com"])
     df = pd.DataFrame([_sample_job_row()])
     ingest_jobs_from_dataframe(db_session, df)
     job = db_session.query(Job).first()
-    headers = auth_headers()
+    headers = auth_headers("admin@example.com")
 
     r = client.patch(f"/api/jobs/{job.id}/status", json={"status": "FILLED", "source": "manual_review"}, headers=headers)
     assert r.status_code == 200
@@ -242,3 +245,18 @@ def test_job_status_update_records_history(client, db_session, auth_headers):
     r2 = client.get(f"/api/jobs/{job.id}/history")
     statuses = [h["status"] for h in r2.json()]
     assert "FILLED" in statuses
+
+
+def test_job_status_update_requires_admin(client, db_session, auth_headers, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "ADMIN_EMAILS", ["admin@example.com"])
+    ingest_jobs_from_dataframe(db_session, pd.DataFrame([_sample_job_row()]))
+    job = db_session.query(Job).first()
+
+    response = client.patch(
+        f"/api/jobs/{job.id}/status",
+        json={"status": "FILLED"},
+        headers=auth_headers("user@example.com"),
+    )
+    assert response.status_code == 403

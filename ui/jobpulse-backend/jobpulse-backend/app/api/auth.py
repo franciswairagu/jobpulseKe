@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, is_admin_email
 from app.core.config import get_settings
 from app.core.google_auth import GoogleAuthUnavailable, verify_google_id_token
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password
@@ -111,5 +111,6 @@ def me(current_user: User = Depends(get_current_user)):
         "id": current_user.id,
         "email": current_user.email,
         "is_active": current_user.is_active,
+        "is_admin": is_admin_email(current_user.email),
         "name": current_user.profile.name if current_user.profile else None,
     }

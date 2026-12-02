@@ -7,6 +7,7 @@ import {
   Sparkles,
   Info,
   UserRound,
+  ShieldCheck,
   LogOut,
   User,
   Search,
@@ -29,12 +30,14 @@ const NAV_ITEMS = [
   { key: "ai-assistant", label: "AI Assistant", icon: Sparkles },
   { key: "about", label: "About", icon: Info },
   { key: "profile", label: "Profile", icon: UserRound },
+  { key: "admin", label: "Admin panel", icon: ShieldCheck, adminOnly: true },
 ];
 
-function NavList({ activeKey, onNavigate, onItemClick, collapsed }) {
+function NavList({ activeKey, onNavigate, onItemClick, collapsed, isAdmin }) {
+  const items = NAV_ITEMS.filter(({ adminOnly }) => !adminOnly || isAdmin);
   return (
     <nav className="flex flex-col gap-1">
-      {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
+      {items.map(({ key, label, icon: Icon }) => {
         const active = key === activeKey;
         return (
           <button
@@ -165,6 +168,7 @@ export default function AppShell({ activeKey, onNavigate, title, subtitle, searc
             activeKey={activeKey}
             onNavigate={onNavigate}
             collapsed={sidebarCollapsed}
+            isAdmin={user?.is_admin}
           />
         </div>
 
@@ -244,6 +248,7 @@ export default function AppShell({ activeKey, onNavigate, title, subtitle, searc
               activeKey={activeKey}
               onNavigate={onNavigate}
               onItemClick={() => setMobileNavOpen(false)}
+              isAdmin={user?.is_admin}
             />
             <button
               onClick={() => {

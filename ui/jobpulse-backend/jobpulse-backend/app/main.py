@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, career_insights, cv, dashboard, jobs, profile, rag, recommendations, system
+from app.api import admin, auth, career_insights, cv, dashboard, jobs, profile, rag, recommendations, system
 from app.core.config import get_settings
 from app.database import SessionLocal, init_db
 from app.ml.registry.registry import build_registry
@@ -239,6 +239,7 @@ def get_startup_id():
 
 app.include_router(system.router)
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(profile.router)
 app.include_router(cv.router)
 app.include_router(recommendations.router)

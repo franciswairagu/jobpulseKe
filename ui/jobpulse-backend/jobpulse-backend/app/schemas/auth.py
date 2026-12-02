@@ -17,6 +17,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     email: EmailStr
     is_active: bool
+    is_admin: bool = False
     name: str | None = None
 
     class Config:
