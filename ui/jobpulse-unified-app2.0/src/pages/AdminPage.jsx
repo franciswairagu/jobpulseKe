@@ -14,6 +14,12 @@ const STATUSES = ["AVAILABLE", "EXPIRED", "FILLED", "REMOVED", "UNKNOWN"];
 const PAGE_SIZE = 12;
 const EMPTY_SKILLS = [];
 const DEMAND_COLORS = ["#FA510F", "#2563EB", "#059669", "#9333EA", "#D97706", "#0891B2", "#DB2777", "#4F46E5"];
+const DEMAND_AXIS_LIMITS = [0.5, 1, 2, 5, 10, 25, 50, 75, 100];
+
+function getAutoDemandAxisMax(series) {
+  const maxDemand = Math.max(0, ...series.flatMap(({ points }) => points.map(({ demand_pct }) => demand_pct)));
+  return DEMAND_AXIS_LIMITS.find((limit) => limit >= maxDemand) ?? 100;
+}
 
 function formatDate(value, emptyLabel = "No sign-in recorded") {
   if (!value) return emptyLabel;
@@ -76,6 +82,7 @@ function AdminPage() {
   const [marketSeries, setMarketSeries] = useState(null);
   const [quarterWindow, setQuarterWindow] = useState(12);
   const [demandType, setDemandType] = useState("skills");
+  const [demandAxisScale, setDemandAxisScale] = useState("auto");
   const [selectedSkillNames, setSelectedSkillNames] = useState([]);
   const [selectedRoleNames, setSelectedRoleNames] = useState([]);
   const [users, setUsers] = useState([]);
@@ -238,6 +245,9 @@ function AdminPage() {
   const selectedDemandNames = demandType === "skills" ? selectedSkillNames : selectedRoleNames;
   const setSelectedDemandNames = demandType === "skills" ? setSelectedSkillNames : setSelectedRoleNames;
   const selectedDemand = demandSeries.filter(({ name }) => selectedDemandNames.includes(name));
+  const demandAxisMax = demandAxisScale === "auto"
+    ? getAutoDemandAxisMax(selectedDemand)
+    : Number(demandAxisScale);
   const demandChartData = quarterData.map((quarter, quarterIndex) => {
     const point = { label: quarter.label };
     selectedDemand.forEach((series, seriesIndex) => {
@@ -364,26 +374,43 @@ function AdminPage() {
                   {demandType === "roles" ? " Titles retain seniority and other wording." : " Compare up to eight leading skills."}
                 </p>
               </div>
-              <div className="inline-flex self-start rounded-lg border p-1 sm:self-auto" role="group" aria-label="Demand chart type"
-                style={{ borderColor: COLORS.border }}>
-                {[
-                  { value: "skills", label: "Skills" },
-                  { value: "roles", label: "Roles" },
-                ].map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={demandType === option.value}
-                    onClick={() => setDemandType(option.value)}
-                    className="rounded-md px-3 py-1.5 text-xs font-medium"
-                    style={{
-                      background: demandType === option.value ? COLORS.lightBlue : "transparent",
-                      color: demandType === option.value ? COLORS.accent : COLORS.textSecondary,
-                    }}
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex self-start rounded-lg border p-1 sm:self-auto" role="group" aria-label="Demand chart type"
+                  style={{ borderColor: COLORS.border }}>
+                  {[
+                    { value: "skills", label: "Skills" },
+                    { value: "roles", label: "Roles" },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={demandType === option.value}
+                      onClick={() => setDemandType(option.value)}
+                      className="rounded-md px-3 py-1.5 text-xs font-medium"
+                      style={{
+                        background: demandType === option.value ? COLORS.lightBlue : "transparent",
+                        color: demandType === option.value ? COLORS.accent : COLORS.textSecondary,
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <label className="flex items-center gap-2 text-xs" style={{ color: COLORS.textSecondary }}>
+                  Y-axis max
+                  <select
+                    value={demandAxisScale}
+                    onChange={(event) => setDemandAxisScale(event.target.value)}
+                    aria-label="Demand chart y-axis maximum"
+                    className="rounded-lg border bg-white px-2.5 py-2 text-sm"
+                    style={{ borderColor: COLORS.border, color: COLORS.textDark }}
                   >
-                    {option.label}
-                  </button>
-                ))}
+                    <option value="auto">Auto-fit</option>
+                    {DEMAND_AXIS_LIMITS.map((limit) => (
+                      <option key={limit} value={limit}>{limit}%</option>
+                    ))}
+                  </select>
+                </label>
               </div>
             </div>
             {demandSeries.length > 0 && (
@@ -419,7 +446,8 @@ function AdminPage() {
                     <CartesianGrid strokeDasharray="3 3" stroke={COLORS.borderLight} />
                     <XAxis dataKey="label" tick={{ fontSize: 11, fill: COLORS.textMuted }} />
                     <YAxis
-                      domain={[0, 100]}
+                      domain={[0, demandAxisMax]}
+                      allowDataOverflow={demandAxisScale !== "auto"}
                       tickFormatter={(value) => `${value}%`}
                       tick={{ fontSize: 11, fill: COLORS.textMuted }}
                     />
