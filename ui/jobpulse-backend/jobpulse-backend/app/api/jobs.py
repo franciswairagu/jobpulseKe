@@ -1,6 +1,7 @@
 import io
 import secrets
 import uuid
+from datetime import datetime, timezone
 
 import pandas as pd
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, UploadFile, status
@@ -51,9 +52,15 @@ def list_jobs(
     limit: int = Query(20, ge=1, le=500),
     db: Session = Depends(get_db),
 ):
+    if status_filter != JobStatus.AVAILABLE:
+        raise _error(
+            "INVALID_STATUS",
+            "Public job listings only support the AVAILABLE status.",
+            status.HTTP_400_BAD_REQUEST,
+        )
     jobs, total = job_service.search_jobs(
         db, query=q, country=country, city=city, remote=remote, employment_type=employment_type,
-        status=status_filter, skills=skills, page=page, limit=limit,
+        status=JobStatus.AVAILABLE, skills=skills, page=page, limit=limit,
     )
     return JobListOut(jobs=[_to_job_out(j) for j in jobs], total=total, page=page, limit=limit)
 
@@ -61,7 +68,9 @@ def list_jobs(
 @router.get("/{job_id}", response_model=JobOut)
 def get_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == job_id).first()
-    if not job:
+    if not job or job.status != JobStatus.AVAILABLE or (
+        job.expires_at and job.expires_at < datetime.now(timezone.utc).date()
+    ):
         raise _error("JOB_NOT_FOUND", "Job not found.", status.HTTP_404_NOT_FOUND)
     return _to_job_out(job)
 
@@ -69,7 +78,9 @@ def get_job(job_id: uuid.UUID, db: Session = Depends(get_db)):
 @router.get("/{job_id}/history", response_model=list[JobStatusHistoryOut])
 def get_job_history(job_id: uuid.UUID, db: Session = Depends(get_db)):
     job = db.query(Job).filter(Job.id == job_id).first()
-    if not job:
+    if not job or job.status != JobStatus.AVAILABLE or (
+        job.expires_at and job.expires_at < datetime.now(timezone.utc).date()
+    ):
         raise _error("JOB_NOT_FOUND", "Job not found.", status.HTTP_404_NOT_FOUND)
     return job.status_history
 
@@ -192,7 +203,7 @@ def skill_demand(
     skilled_q = (
         db.query(func.count(func.distinct(Job.id)))
         .join(JobSkill, JobSkill.job_id == Job.id)
-        .filter(Job.status == JobStatus.AVAILABLE)
+        .filter(*job_service.available_job_filters())
     )
     if country and country != "All countries":
         skilled_q = skilled_q.filter(func.lower(Job.country) == country.lower())
@@ -206,7 +217,7 @@ def skill_demand(
         )
         .join(JobSkill, JobSkill.skill_id == Skill.id)
         .join(Job, Job.id == JobSkill.job_id)
-        .filter(Job.status == JobStatus.AVAILABLE)
+        .filter(*job_service.available_job_filters())
     )
     if country and country != "All countries":
         q = q.filter(func.lower(Job.country) == country.lower())

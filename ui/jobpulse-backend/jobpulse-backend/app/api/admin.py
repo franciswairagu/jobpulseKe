@@ -115,6 +115,7 @@ def admin_overview(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin_user),
 ):
+    job_service.mark_expired_jobs(db)
     status_counts = {
         row.status.value: row.count
         for row in db.query(Job.status, func.count(Job.id).label("count"))
@@ -356,6 +357,7 @@ def admin_jobs(
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin_user),
 ):
+    job_service.mark_expired_jobs(db)
     query = db.query(Job).options(joinedload(Job.skill_links).joinedload(JobSkill.skill))
     if status_filter is not None:
         query = query.filter(Job.status == status_filter)

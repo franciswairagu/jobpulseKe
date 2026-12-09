@@ -1,3 +1,5 @@
+import datetime
+
 import pandas as pd
 
 from app.services.job_service import ingest_jobs_from_dataframe
@@ -10,7 +12,8 @@ def _job_row(**overrides):
         "job_description": "Python, Django, PostgreSQL, AWS required. 3 years experience.",
         "location": "Nairobi", "country": "Kenya", "work_mode": "Hybrid",
         "remote_eligible": 0, "employment_type": "Full-time",
-        "date_posted": "2026-08-20", "application_deadline": "2026-09-30",
+        "date_posted": "2026-08-20",
+        "application_deadline": (datetime.date.today() + datetime.timedelta(days=30)).isoformat(),
         "vacancy_url": "https://example.com/job/1",
     }
     row.update(overrides)

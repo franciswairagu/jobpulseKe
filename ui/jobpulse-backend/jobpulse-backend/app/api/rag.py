@@ -21,8 +21,8 @@ from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.job import Job, JobSkill
 from app.models.skill import Skill
-from app.models.enums import JobStatus
 from app.models.user import User
+from app.services import job_service
 
 logger = logging.getLogger("jobpulse.rag")
 
@@ -87,13 +87,13 @@ def _get_skill_demand_data(db: Session, country: str | None = None) -> dict:
         db.query(Skill.name, func.count(JobSkill.id).label("cnt"))
         .join(JobSkill, JobSkill.skill_id == Skill.id)
         .join(Job, Job.id == JobSkill.job_id)
-        .filter(Job.status == JobStatus.AVAILABLE)
+        .filter(*job_service.available_job_filters())
     )
 
     if country:
         q = q.filter(func.lower(Job.country) == country.lower())
 
-    total_jobs = db.query(Job).filter(Job.status == JobStatus.AVAILABLE)
+    total_jobs = db.query(Job).filter(*job_service.available_job_filters())
     if country:
         total_jobs = total_jobs.filter(func.lower(Job.country) == country.lower())
     total_count = total_jobs.count()
@@ -118,13 +118,13 @@ def _get_role_demand_data(db: Session, country: str | None = None) -> dict:
 
     q = (
         db.query(Job.title, func.count(Job.id).label("cnt"))
-        .filter(Job.status == JobStatus.AVAILABLE)
+        .filter(*job_service.available_job_filters())
     )
 
     if country:
         q = q.filter(func.lower(Job.country) == country.lower())
 
-    total_jobs = db.query(Job).filter(Job.status == JobStatus.AVAILABLE)
+    total_jobs = db.query(Job).filter(*job_service.available_job_filters())
     if country:
         total_jobs = total_jobs.filter(func.lower(Job.country) == country.lower())
     total_count = total_jobs.count()

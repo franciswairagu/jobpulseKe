@@ -6,12 +6,12 @@ from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.job import Job, JobSkill
 from app.models.skill import Skill
-from app.models.enums import JobStatus
 from app.models.user import User
 from app.schemas.dashboard import DashboardOut, MarketInsights
 from app.schemas.job import JobOut
 from app.schemas.recommendation import RecommendationOut
 from app.services.dashboard_service import get_dashboard
+from app.services import job_service
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -56,7 +56,7 @@ def skill_trend(
         .join(JobSkill, JobSkill.job_id == Job.id)
         .join(Skill, Skill.id == JobSkill.skill_id)
         .filter(
-            Job.status == JobStatus.AVAILABLE,
+            *job_service.available_job_filters(),
             Job.posted_at.isnot(None),
             Job.posted_at >= cutoff,
             func.lower(Skill.name) == skill.lower(),
