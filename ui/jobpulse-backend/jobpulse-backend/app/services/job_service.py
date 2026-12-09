@@ -5,7 +5,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.ml.preprocessing.skill_extractor import get_extractor
@@ -196,6 +196,7 @@ def ingest_jobs_from_dataframe(
             updated += 1
 
     db.commit()
+    mark_expired_jobs(db)
     return {"created": created, "updated": updated, "skipped": skipped, "total_processed": created + updated}
 
 
@@ -217,10 +218,46 @@ def mark_stale_jobs_removed(db: Session, cutoff_days: int = 30) -> int:
     return len(stale_jobs)
 
 
+def mark_expired_jobs(db: Session, today: date | None = None) -> int:
+    """Mark available jobs expired after their application deadline has passed."""
+    today = today or datetime.now(timezone.utc).date()
+    expired_jobs = (
+        db.query(Job)
+        .filter(
+            Job.status.in_([JobStatus.AVAILABLE, JobStatus.UNKNOWN]),
+            Job.expires_at.isnot(None),
+            Job.expires_at < today,
+        )
+        .all()
+    )
+    for job in expired_jobs:
+        job.status = JobStatus.EXPIRED
+        db.add(JobStatusHistory(
+            job_id=job.id,
+            status=JobStatus.EXPIRED,
+            source="deadline",
+            confidence=1.0,
+            note=f"Application deadline passed on {job.expires_at.isoformat()}",
+        ))
+    db.commit()
+    return len(expired_jobs)
+
+
+def available_job_filters() -> list:
+    """Conditions for listings that are still open to applications."""
+    today = datetime.now(timezone.utc).date()
+    return [
+        Job.status == JobStatus.AVAILABLE,
+        or_(Job.expires_at.is_(None), Job.expires_at >= today),
+    ]
+
+
 def update_job_status(db: Session, job_id: uuid.UUID, status: JobStatus, source: str | None, confidence: float | None, note: str | None) -> Job:
     job = db.query(Job).filter(Job.id == job_id).first()
     if not job:
         raise ValueError("Job not found")
+    if status == JobStatus.AVAILABLE and job.expires_at and job.expires_at < datetime.now(timezone.utc).date():
+        status = JobStatus.EXPIRED
     job.status = status
     db.add(job)
     db.add(JobStatusHistory(job_id=job.id, status=status, source=source, confidence=confidence, note=note))
@@ -241,7 +278,8 @@ def search_jobs(
     page: int = 1,
     limit: int = 20,
 ) -> tuple[list[Job], int]:
-    q = db.query(Job).options(joinedload(Job.skill_links).joinedload(JobSkill.skill)).filter(Job.status == status)
+    filters = available_job_filters() if status == JobStatus.AVAILABLE else [Job.status == status]
+    q = db.query(Job).options(joinedload(Job.skill_links).joinedload(JobSkill.skill)).filter(*filters)
 
     if query:
         like = f"%{query.lower()}%"
@@ -268,15 +306,20 @@ def market_insights(db: Session, country: str | None = None) -> dict:
     week_ago = now - timedelta(days=7)
 
     # Base filter for available jobs, optionally scoped to a country
-    avail_filters = [Job.status == JobStatus.AVAILABLE]
+    avail_filters = available_job_filters()
     if country and country != "All Africa":
         avail_filters.append(Job.country == country)
 
     jobs_added = db.query(Job).filter(Job.created_at >= week_ago, *avail_filters).count()
+    country_filters = [Job.country == country] if country and country != "All Africa" else []
     jobs_removed = (
         db.query(JobStatusHistory)
         .join(Job, Job.id == JobStatusHistory.job_id)
-        .filter(JobStatusHistory.status == JobStatus.REMOVED, JobStatusHistory.timestamp >= week_ago, *avail_filters[1:])
+        .filter(
+            JobStatusHistory.status == JobStatus.REMOVED,
+            JobStatusHistory.timestamp >= week_ago,
+            *country_filters,
+        )
         .count()
     )
     total_available = db.query(Job).filter(*avail_filters).count()
@@ -285,7 +328,7 @@ def market_insights(db: Session, country: str | None = None) -> dict:
 
     top_countries = (
         db.query(Job.country, func.count(Job.id).label("cnt"))
-        .filter(Job.status == JobStatus.AVAILABLE, Job.country.isnot(None))
+        .filter(*available_job_filters(), Job.country.isnot(None))
         .group_by(Job.country)
         .order_by(func.count(Job.id).desc())
         .limit(10)

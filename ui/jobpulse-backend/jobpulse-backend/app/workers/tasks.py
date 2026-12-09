@@ -3,7 +3,7 @@ import pandas as pd
 from app.database import SessionLocal
 from app.models.resume import Resume
 from app.services.cv_service import process_resume
-from app.services.job_service import ingest_jobs_from_dataframe, mark_stale_jobs_removed
+from app.services.job_service import ingest_jobs_from_dataframe, mark_expired_jobs, mark_stale_jobs_removed
 from app.workers.celery_app import celery_app
 
 
@@ -38,5 +38,15 @@ def mark_stale_jobs_task(cutoff_days: int = 30):
     try:
         count = mark_stale_jobs_removed(db, cutoff_days=cutoff_days)
         return {"marked_removed": count}
+    finally:
+        db.close()
+
+
+@celery_app.task(name="app.workers.tasks.mark_expired_jobs_task")
+def mark_expired_jobs_task():
+    db = SessionLocal()
+    try:
+        count = mark_expired_jobs(db)
+        return {"marked_expired": count}
     finally:
         db.close()

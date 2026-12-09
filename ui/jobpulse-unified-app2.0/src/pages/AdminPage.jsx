@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Activity, BriefcaseBusiness, CheckCircle2, Database, RefreshCw, Search, Users,
+  Activity, AlertCircle, BriefcaseBusiness, CheckCircle2, Database, RefreshCw, Search, Users,
 } from "lucide-react";
 import {
   CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
@@ -64,12 +64,13 @@ function MetricCard({ icon: Icon, label, value, detail }) {
 
 function StatusBadge({ status }) {
   const isAvailable = status === "AVAILABLE";
+  const isExpired = status === "EXPIRED";
   return (
     <span
       className="inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold"
       style={{
-        color: isAvailable ? "#047857" : COLORS.textSecondary,
-        background: isAvailable ? COLORS.successLight : COLORS.surfaceTertiary,
+        color: isAvailable ? "#047857" : isExpired ? "#B91C1C" : COLORS.textSecondary,
+        background: isAvailable ? COLORS.successLight : isExpired ? COLORS.errorLight : COLORS.surfaceTertiary,
       }}
     >
       {status}
@@ -276,9 +277,10 @@ function AdminPage() {
         </div>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Platform overview">
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" aria-label="Platform overview">
         <MetricCard icon={BriefcaseBusiness} label="Total job listings" value={overview?.total_jobs} detail="All recorded listing statuses" />
         <MetricCard icon={CheckCircle2} label="Available jobs" value={overview?.available_jobs} detail="Visible to job seekers" />
+        <MetricCard icon={AlertCircle} label="Expired jobs" value={statusCounts.EXPIRED} detail="Hidden from job seekers" />
         <MetricCard icon={Users} label="Enabled accounts" value={overview?.enabled_users} detail={`${Number(overview?.total_users || 0).toLocaleString()} total accounts`} />
         <MetricCard icon={Activity} label="Signed in · 30 days" value={overview?.recent_users_30d} detail="Accounts with a recorded sign-in" />
       </section>
@@ -557,7 +559,7 @@ function AdminPage() {
             style={{ borderColor: COLORS.borderLight }}>
             <div>
               <h2 className="text-base font-semibold" style={{ color: COLORS.textDark }}>Job listings</h2>
-              <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>Search, review, and update listing status.</p>
+              <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>Expired listings are hidden from job seekers and tracked here by deadline.</p>
             </div>
             <button onClick={refreshAll} disabled={loading || overviewLoading || marketLoading || usersLoading}
               className="inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium disabled:opacity-50"
@@ -608,6 +610,9 @@ function AdminPage() {
                     <td className="px-5 py-4">
                       <p className="max-w-[260px] truncate font-semibold" style={{ color: COLORS.textDark }}>{job.title}</p>
                       <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>{job.company || "Unknown company"}</p>
+                      <p className="mt-1 text-xs" style={{ color: COLORS.textMuted }}>
+                        Deadline: {formatDate(job.expires_at, "Not provided")}
+                      </p>
                     </td>
                     <td className="px-4 py-4 text-xs" style={{ color: COLORS.textSecondary }}>
                       {[job.city, job.country].filter(Boolean).join(", ") || "Not specified"}

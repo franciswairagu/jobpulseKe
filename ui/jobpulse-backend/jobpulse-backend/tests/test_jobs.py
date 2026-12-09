@@ -15,7 +15,8 @@ def _sample_job_row(**overrides):
         "job_description": "Python, Django, PostgreSQL, AWS. 3 years experience required.",
         "location": "Nairobi", "country": "Kenya", "work_mode": "Hybrid",
         "remote_eligible": 0, "employment_type": "Full-time",
-        "date_posted": "2026-08-20", "application_deadline": "2026-09-30",
+        "date_posted": "2026-08-20",
+        "application_deadline": (datetime.date.today() + datetime.timedelta(days=30)).isoformat(),
         "vacancy_url": "https://example.com/job/1",
     }
     row.update(overrides)
@@ -126,6 +127,63 @@ def test_jobs_api_lists_available_jobs(client, db_session):
     body = r.json()
     assert body["total"] == 1
     assert body["jobs"][0]["title"] == "Backend Engineer"
+
+
+def test_expired_jobs_are_hidden_from_users_and_tracked_by_admin(
+    client, db_session, auth_headers, monkeypatch
+):
+    from app.core.config import get_settings
+    from app.models.job import JobStatusHistory
+
+    today = datetime.date.today()
+    ingest_jobs_from_dataframe(db_session, pd.DataFrame([
+        _sample_job_row(
+            source_job_id="expired-job",
+            application_deadline=(today - datetime.timedelta(days=1)).isoformat(),
+        ),
+        _sample_job_row(
+            source_job_id="deadline-today",
+            application_deadline=today.isoformat(),
+        ),
+    ]))
+    expired_job = db_session.query(Job).filter(Job.source_job_id == "expired-job").one()
+    assert expired_job.status == JobStatus.EXPIRED
+    expired_job.status = JobStatus.AVAILABLE
+    db_session.commit()
+
+    public_list = client.get("/api/jobs")
+    assert public_list.status_code == 200
+    assert public_list.json()["total"] == 1
+    assert public_list.json()["jobs"][0]["expires_at"] == today.isoformat()
+    assert client.get(f"/api/jobs/{expired_job.id}").status_code == 404
+    assert client.get("/api/jobs?status=EXPIRED").status_code == 400
+
+    monkeypatch.setattr(get_settings(), "ADMIN_EMAILS", ["admin@example.com"])
+    headers = auth_headers("admin@example.com")
+    overview = client.get("/api/admin/overview", headers=headers)
+    assert overview.status_code == 200
+    assert overview.json()["status_counts"]["EXPIRED"] == 1
+    assert overview.json()["available_jobs"] == 1
+
+    admin_list = client.get("/api/admin/jobs?status=EXPIRED", headers=headers)
+    assert admin_list.status_code == 200
+    assert admin_list.json()["total"] == 1
+    assert admin_list.json()["jobs"][0]["id"] == str(expired_job.id)
+    db_session.refresh(expired_job)
+    assert expired_job.status == JobStatus.EXPIRED
+    history = db_session.query(JobStatusHistory).filter(
+        JobStatusHistory.job_id == expired_job.id,
+        JobStatusHistory.source == "deadline",
+    ).first()
+    assert history.status == JobStatus.EXPIRED
+
+    update = client.patch(
+        f"/api/admin/jobs/{expired_job.id}/status",
+        json={"status": "AVAILABLE"},
+        headers=headers,
+    )
+    assert update.status_code == 200
+    assert update.json()["status"] == JobStatus.EXPIRED.value
 
 
 def test_automated_ingest_requires_configured_token(client, monkeypatch):

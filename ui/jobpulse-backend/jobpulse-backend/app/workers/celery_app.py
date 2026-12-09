@@ -22,5 +22,9 @@ celery_app.conf.update(
             "task": "app.workers.tasks.mark_stale_jobs_task",
             "schedule": 24 * 60 * 60,  # daily; override via CELERY_BEAT_SCHEDULE env if needed
         },
+        "mark-expired-jobs-daily": {
+            "task": "app.workers.tasks.mark_expired_jobs_task",
+            "schedule": 24 * 60 * 60,
+        },
     },
 )

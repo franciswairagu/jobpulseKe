@@ -5,7 +5,7 @@ import uuid
 from sqlalchemy.orm import Session, joinedload
 
 from app.ml.adapters.recommendation import RecommendationEngine
-from app.models.enums import JobStatus, RecommendationPriority, RecommendationType
+from app.models.enums import RecommendationPriority, RecommendationType
 from app.models.job import Job as JobModel
 from app.models.recommendation import ModelPrediction, Recommendation
 from app.models.resume import ResumeAnalysis
@@ -14,6 +14,7 @@ from app.models.skill import UserSkill
 from app.models.user import Profile, User
 from app.recommender import CandidateProfile
 from app.recommender.models import Job as RecommenderJob
+from app.services import job_service
 
 
 def build_candidate_profile(db: Session, user: User, resume_analysis: ResumeAnalysis | None) -> CandidateProfile:
@@ -47,7 +48,7 @@ def db_jobs_to_recommender_jobs(db: Session, limit: int = 500) -> list[Recommend
     jobs = (
         db.query(JobModel)
         .options(joinedload(JobModel.skill_links).joinedload(JobSkill.skill))
-        .filter(JobModel.status == JobStatus.AVAILABLE)
+        .filter(*job_service.available_job_filters())
         .limit(limit)
         .all()
     )
