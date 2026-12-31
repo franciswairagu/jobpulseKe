@@ -52,3 +52,11 @@ class LatestResumeOut(BaseModel):
     progress: int
     uploaded_at: datetime
     analysis: CVAnalysisOut | None = None
+
+
+class JobDescriptionMatchOut(BaseModel):
+    file_name: str
+    match_score: int
+    required_skills: list[str]
+    matched_skills: list[str]
+    missing_skills: list[str]

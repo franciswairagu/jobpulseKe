@@ -78,6 +78,16 @@ Production startup requires a random `SECRET_KEY` of at least 32 characters
 and a configured `GOOGLE_CLIENT_ID`. Generate the secret with
 `openssl rand -hex 32`.
 
+### Immediate email job alerts
+
+Set `SMTP_HOST`, `SMTP_FROM`, and optionally `SMTP_PORT` (587 by default),
+`SMTP_USERNAME`, `SMTP_PASSWORD`, and `SMTP_USE_SSL` in the backend environment.
+For local Docker deployments, set these values in the repository `.env`; the
+root Compose file passes them to the backend. Users can opt in from their
+profile. Alerts go to the account sign-in email, are sent for newly ingested
+jobs that match the user's profile/CV skills, and do not require mailbox OAuth.
+The profile displays whether SMTP delivery is configured.
+
 For Railway deployments, set `GOOGLE_CLIENT_ID` in the backend service's
 Variables before deploying. Use the OAuth 2.0 **Web application client ID**
 (not the client secret), and add the frontend origin to that OAuth client's
@@ -108,6 +118,7 @@ Tests run against a fresh SQLite DB per test (no Postgres/Redis required).
 | `GET /api/admin/market-series`, `GET /api/admin/users` | Admin-only quarterly market series and user activity |
 | `GET/PATCH /api/profile` | View/update the signed-in user's profile and latest CV metadata |
 | `POST /api/cv/upload` → `POST /api/cv/{id}/analyze` → `GET /api/cv/{id}/status` → `GET /api/cv/{id}` | CV pipeline |
+| `POST /api/cv/match-job-description` | Compare an uploaded PDF, DOCX, or TXT job description's detected skills with the user's latest analyzed CV |
 | `GET /api/cv/latest`, `GET /api/cv/{id}/file` | Restore analysis and download the user's saved CV |
 | `GET /api/recommendations` | Courses + interview-platform recommendations, derived from the latest CV analysis's skill gaps |
 | `GET /api/jobs/recommended` | Personalized job matches from `JobRecommender` |
@@ -116,6 +127,11 @@ Tests run against a fresh SQLite DB per test (no Postgres/Redis required).
 | `POST /api/jobs/ingest` | Ingest a CSV/Parquet in the pipeline's `STANDARD_COLUMNS` schema (or from `JOB_DATASET_PATH` if no file attached) |
 | `GET /api/dashboard` | Aggregated view: cv_score, skills, recommendations, available jobs, market insights |
 | `GET /health`, `GET /api/models` | Model registry status |
+
+Job-description matching requires a completed CV analysis. Its percentage is
+the share of detected job-description skills also found in the CV; it is a
+skills-overlap measure, not a complete assessment of role suitability. The
+uploaded job description is processed temporarily and is not retained.
 
 ---
 

@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 
 import pandas as pd
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, UploadFile, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -17,6 +17,7 @@ from app.models.skill import Skill
 from app.models.user import User
 from app.schemas.job import JobListOut, JobOut, JobStatusHistoryOut, JobStatusUpdate, SkillDemandOut, SkillDemandResponse
 from app.services import job_service
+from app.services.email_alert_service import send_job_alerts_for_new_jobs
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 settings = get_settings()
@@ -105,6 +106,7 @@ def set_job_status(
 
 @router.post("/ingest")
 async def ingest_jobs(
+    background_tasks: BackgroundTasks,
     file: UploadFile | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_admin_user),
@@ -131,11 +133,25 @@ async def ingest_jobs(
             raise _error("DATASET_NOT_FOUND", f"No file uploaded and JOB_DATASET_PATH ({settings.JOB_DATASET_PATH}) does not exist.", status.HTTP_404_NOT_FOUND)
 
     result = job_service.ingest_jobs_from_dataframe(db, df.fillna(""))
+    created_job_ids = result.pop("created_job_ids")
+    if created_job_ids:
+        background_tasks.add_task(_send_job_alerts, created_job_ids)
     return result
+
+
+def _send_job_alerts(job_ids: list[str]) -> None:
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        send_job_alerts_for_new_jobs(db, job_ids)
+    finally:
+        db.close()
 
 
 @router.post("/ingest/automated")
 async def ingest_jobs_automated(
+    background_tasks: BackgroundTasks,
     file: UploadFile | None = None,
     x_ingestion_token: str | None = Header(default=None),
     db: Session = Depends(get_db),
@@ -182,9 +198,13 @@ async def ingest_jobs_automated(
             status.HTTP_400_BAD_REQUEST,
         )
 
-    return job_service.ingest_jobs_from_dataframe(
+    result = job_service.ingest_jobs_from_dataframe(
         db, df.fillna(""), preserve_existing_on_empty=True
     )
+    created_job_ids = result.pop("created_job_ids")
+    if created_job_ids:
+        background_tasks.add_task(_send_job_alerts, created_job_ids)
+    return result
 
 
 @router.post("/maintenance/mark-stale")

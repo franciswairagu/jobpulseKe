@@ -13,6 +13,7 @@ class ProfileUpdate(BaseModel):
     career_interest: str | None = Field(default=None, max_length=255)
     years_experience: int | None = Field(default=None, ge=0, le=70)
     preferred_work_mode: str | None = Field(default=None, max_length=50)
+    email_job_alerts_enabled: bool | None = None
 
 
 class ResumeProfileOut(BaseModel):
@@ -32,4 +33,6 @@ class ProfileOut(BaseModel):
     career_interest: str | None = None
     years_experience: int | None = None
     preferred_work_mode: str | None = None
+    email_job_alerts_enabled: bool = False
+    email_job_alerts_available: bool = False
     latest_resume: ResumeProfileOut | None = None

@@ -1,4 +1,5 @@
 import uuid
+import tempfile
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
@@ -10,12 +11,24 @@ from app.api.deps import get_current_user
 from app.core.config import get_settings
 from app.core.storage import get_storage_backend
 from app.database import get_db
+from app.ml.preprocessing import cv_parser
 from app.ml.preprocessing.cv_parser import SUPPORTED_EXTENSIONS
 from app.models.enums import ResumeStatus
 from app.models.resume import Resume
 from app.models.user import User
-from app.schemas.cv import CVAnalysisOut, LatestResumeOut, ResumeStatusOut, ResumeUploadOut, SkillOut
+from app.schemas.cv import (
+    CVAnalysisOut,
+    JobDescriptionMatchOut,
+    LatestResumeOut,
+    ResumeStatusOut,
+    ResumeUploadOut,
+    SkillOut,
+)
 from app.services.cv_service import process_resume
+from app.services.job_description_match_service import (
+    JobDescriptionMatchError,
+    match_job_description,
+)
 
 router = APIRouter(prefix="/api/cv", tags=["cv"])
 settings = get_settings()
@@ -188,3 +201,65 @@ def get_analysis(cv_id: uuid.UUID, db: Session = Depends(get_db), current_user: 
     if not result:
         raise _error("ANALYSIS_NOT_READY", "CV analysis is not complete yet.", status.HTTP_409_CONFLICT)
     return result
+
+
+@router.post("/match-job-description", response_model=JobDescriptionMatchOut)
+async def match_uploaded_job_description(
+    file: UploadFile,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    file_name = file.filename or ""
+    suffix = Path(file_name).suffix.lower()
+    if suffix not in SUPPORTED_EXTENSIONS | {".txt"}:
+        raise _error(
+            "UNSUPPORTED_FILE_TYPE",
+            "Only PDF, DOCX, and TXT job descriptions are accepted.",
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    max_bytes = settings.MAX_CV_UPLOAD_MB * 1024 * 1024
+    contents = await file.read(max_bytes + 1)
+    if not contents:
+        raise _error("EMPTY_FILE", "Uploaded file is empty.", status.HTTP_400_BAD_REQUEST)
+    if len(contents) > max_bytes:
+        raise _error(
+            "FILE_TOO_LARGE",
+            f"File exceeds {settings.MAX_CV_UPLOAD_MB}MB limit.",
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    if suffix == ".txt":
+        try:
+            description = contents.decode("utf-8-sig").strip()
+        except UnicodeDecodeError as exc:
+            raise _error(
+                "INVALID_JOB_DESCRIPTION",
+                "TXT job descriptions must use UTF-8 encoding.",
+                status.HTTP_400_BAD_REQUEST,
+            ) from exc
+    else:
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                file_path = Path(temp_dir) / f"job-description{suffix}"
+                file_path.write_bytes(contents)
+                cv_parser.validate_file(file_path, max_size_bytes=max_bytes)
+                description = cv_parser.extract_text(file_path)
+        except cv_parser.CVParsingError as exc:
+            raise _error(
+                "INVALID_JOB_DESCRIPTION",
+                str(exc),
+                status.HTTP_400_BAD_REQUEST,
+            ) from exc
+
+    if not description.strip():
+        raise _error(
+            "EMPTY_JOB_DESCRIPTION",
+            "No readable text was found in the uploaded job description.",
+            status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        return match_job_description(db, current_user, description, file_name)
+    except JobDescriptionMatchError as exc:
+        raise _error(exc.code, str(exc), exc.status_code) from exc

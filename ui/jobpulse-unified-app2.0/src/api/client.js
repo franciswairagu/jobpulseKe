@@ -458,6 +458,15 @@ export async function analyzeCV(file, onStageChange) {
   return buildCVAnalysis(analysis, file?.name, uploadRes.resume_id);
 }
 
+export async function matchJobDescription(file) {
+  const formData = new FormData();
+  formData.append("file", file);
+  return apiFetch("/api/cv/match-job-description", {
+    method: "POST",
+    body: formData,
+  });
+}
+
 // ---------------------------------------------------------------------------
 // POST /api/jobs/:id/match
 // ---------------------------------------------------------------------------

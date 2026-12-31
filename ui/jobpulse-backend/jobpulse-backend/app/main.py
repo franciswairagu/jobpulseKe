@@ -176,6 +176,7 @@ def _auto_ingest_if_empty():
 
         from app.services.job_service import ingest_jobs_from_dataframe
         result = ingest_jobs_from_dataframe(db, df)
+        result.pop("created_job_ids", None)
         logger.info("Auto-ingest complete: %s", result)
     except Exception as e:
         logger.error("Auto-ingest failed: %s", e)

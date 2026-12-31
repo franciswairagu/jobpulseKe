@@ -37,9 +37,11 @@ def test_ingest_creates_job_with_skills(db_session):
 
 def test_ingest_is_idempotent_on_rerun(db_session):
     df = pd.DataFrame([_sample_job_row()])
-    ingest_jobs_from_dataframe(db_session, df)
+    first = ingest_jobs_from_dataframe(db_session, df)
+    assert len(first["created_job_ids"]) == 1
     result = ingest_jobs_from_dataframe(db_session, df)
     assert result["updated"] == 1
+    assert result["created_job_ids"] == []
     assert db_session.query(Job).count() == 1
 
 

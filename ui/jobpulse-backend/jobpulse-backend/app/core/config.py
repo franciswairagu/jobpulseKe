@@ -48,6 +48,20 @@ class Settings:
     REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))
     JWT_ALGORITHM: str = os.getenv("JWT_ALGORITHM", "HS256")
 
+    # --- Email job alerts ---
+    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
+    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
+    SMTP_FROM: str = os.getenv("SMTP_FROM", "")
+    SMTP_USE_SSL: bool = _bool(os.getenv("SMTP_USE_SSL"))
+
+    @property
+    def EMAIL_ALERTS_CONFIGURED(self) -> bool:
+        return bool(self.SMTP_HOST.strip() and self.SMTP_FROM.strip()) and (
+            bool(self.SMTP_USERNAME) == bool(self.SMTP_PASSWORD)
+        )
+
     # --- Storage ---
     STORAGE_PROVIDER: str = os.getenv("STORAGE_PROVIDER", "local")  # "local" or "s3"
     STORAGE_BUCKET: str = os.getenv("STORAGE_BUCKET", "")

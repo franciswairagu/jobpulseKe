@@ -4,6 +4,7 @@ from app.database import SessionLocal
 from app.models.resume import Resume
 from app.services.cv_service import process_resume
 from app.services.job_service import ingest_jobs_from_dataframe, mark_expired_jobs, mark_stale_jobs_removed
+from app.services.email_alert_service import send_job_alerts_for_new_jobs
 from app.workers.celery_app import celery_app
 
 
@@ -27,7 +28,11 @@ def ingest_jobs_task(dataset_path: str):
     db = SessionLocal()
     try:
         df = pd.read_parquet(dataset_path) if dataset_path.endswith((".parquet", ".pq")) else pd.read_csv(dataset_path)
-        return ingest_jobs_from_dataframe(db, df.fillna(""))
+        result = ingest_jobs_from_dataframe(db, df.fillna(""))
+        created_job_ids = result.pop("created_job_ids")
+        if created_job_ids:
+            send_job_alerts_for_new_jobs(db, created_job_ids)
+        return result
     finally:
         db.close()
 
