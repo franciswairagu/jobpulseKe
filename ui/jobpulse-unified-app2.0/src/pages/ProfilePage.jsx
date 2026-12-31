@@ -11,6 +11,7 @@ const EMPTY_PROFILE = {
   career_interest: "",
   years_experience: "",
   preferred_work_mode: "",
+  email_job_alerts_enabled: false,
 };
 
 function ErrorMessage({ children }) {
@@ -25,6 +26,7 @@ function ErrorMessage({ children }) {
 export default function ProfilePage() {
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [email, setEmail] = useState("");
+  const [emailAlertsAvailable, setEmailAlertsAvailable] = useState(false);
   const [resume, setResume] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -39,6 +41,7 @@ export default function ProfilePage() {
       .then((data) => {
         if (!active) return;
         setEmail(data.email);
+        setEmailAlertsAvailable(data.email_job_alerts_available);
         setResume(data.latest_resume);
         setProfile({
           name: data.name || "",
@@ -47,6 +50,7 @@ export default function ProfilePage() {
           career_interest: data.career_interest || "",
           years_experience: data.years_experience ?? "",
           preferred_work_mode: data.preferred_work_mode || "",
+          email_job_alerts_enabled: data.email_job_alerts_enabled,
         });
       })
       .catch((loadError) => {
@@ -82,7 +86,9 @@ export default function ProfilePage() {
         career_interest: updated.career_interest || "",
         years_experience: updated.years_experience ?? "",
         preferred_work_mode: updated.preferred_work_mode || "",
+        email_job_alerts_enabled: updated.email_job_alerts_enabled,
       });
+      setEmailAlertsAvailable(updated.email_job_alerts_available);
       setUser(updated);
       setSaved(true);
     } catch (saveError) {
@@ -168,6 +174,33 @@ export default function ProfilePage() {
               <option value="onsite">On-site</option>
               <option value="flexible">Flexible</option>
             </select>
+          </label>
+        </div>
+
+        <div className="mt-6 border-t pt-5" style={{ borderColor: COLORS.border }}>
+          <h3 className="font-semibold" style={{ color: COLORS.textDark }}>Email job alerts</h3>
+          <p className="mt-1 text-sm" style={{ color: COLORS.textSecondary }}>
+            Get an email at {email} when newly listed jobs match your profile and CV skills.
+          </p>
+          <label className="mt-4 flex items-start gap-3 text-sm" style={{ color: COLORS.textDark }}>
+            <input
+              type="checkbox"
+              className="mt-1 accent-orange-600"
+              checked={profile.email_job_alerts_enabled}
+              disabled={!emailAlertsAvailable && !profile.email_job_alerts_enabled}
+              onChange={(event) => {
+                setSaved(false);
+                setProfile((current) => ({ ...current, email_job_alerts_enabled: event.target.checked }));
+              }}
+            />
+            <span>
+              Send me immediate email alerts for relevant new jobs.
+              {!emailAlertsAvailable && (
+                <span className="mt-1 block text-xs" style={{ color: COLORS.textMuted }}>
+                  Email delivery is not configured yet. Contact the JobPulse administrator.
+                </span>
+              )}
+            </span>
           </label>
         </div>
 

@@ -11,6 +11,12 @@ services:
       - DATABASE_URL=${DATABASE_URL:-sqlite:///./data/jobpulse.db}
       - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+      - SMTP_USE_SSL=${SMTP_USE_SSL:-false}
       - STORAGE_PROVIDER=${STORAGE_PROVIDER:-local}
       - STORAGE_BUCKET=${STORAGE_BUCKET:-}
       - STORAGE_ENDPOINT_URL=${STORAGE_ENDPOINT_URL:-}

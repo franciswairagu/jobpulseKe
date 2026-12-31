@@ -77,6 +77,7 @@ def ingest_jobs_from_dataframe(
     """
     extractor = get_extractor()
     created, updated, skipped = 0, 0, 0
+    created_job_ids: list[str] = []
 
     for idx, row in df.iterrows():
         try:
@@ -192,12 +193,19 @@ def ingest_jobs_from_dataframe(
 
         if is_new:
             created += 1
+            created_job_ids.append(str(job.id))
         else:
             updated += 1
 
     db.commit()
     mark_expired_jobs(db)
-    return {"created": created, "updated": updated, "skipped": skipped, "total_processed": created + updated}
+    return {
+        "created": created,
+        "updated": updated,
+        "skipped": skipped,
+        "total_processed": created + updated,
+        "created_job_ids": created_job_ids,
+    }
 
 
 def mark_stale_jobs_removed(db: Session, cutoff_days: int = 30) -> int:

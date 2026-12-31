@@ -1,4 +1,5 @@
 from app.core.storage import LocalStorageBackend
+from app.api import profile as profile_api
 import app.api.cv as cv_api
 
 
@@ -33,6 +34,41 @@ def test_profile_rejects_invalid_experience(client, auth_headers):
     )
 
     assert response.status_code == 422
+
+
+def test_profile_can_opt_in_to_email_job_alerts(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(profile_api.settings, "SMTP_HOST", "smtp.example.com", raising=False)
+    monkeypatch.setattr(profile_api.settings, "SMTP_FROM", "alerts@example.com", raising=False)
+    monkeypatch.setattr(profile_api.settings, "SMTP_USERNAME", "", raising=False)
+    monkeypatch.setattr(profile_api.settings, "SMTP_PASSWORD", "", raising=False)
+    headers = auth_headers()
+
+    before = client.get("/api/profile", headers=headers)
+    assert before.status_code == 200
+    assert before.json()["email_job_alerts_enabled"] is False
+    assert before.json()["email_job_alerts_available"] is True
+
+    updated = client.patch(
+        "/api/profile",
+        headers=headers,
+        json={"email_job_alerts_enabled": True},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["email_job_alerts_enabled"] is True
+    assert updated.json()["email"] == "user@example.com"
+
+
+def test_profile_cannot_enable_email_alerts_without_smtp(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(profile_api.settings, "SMTP_HOST", "", raising=False)
+    monkeypatch.setattr(profile_api.settings, "SMTP_FROM", "", raising=False)
+
+    response = client.patch(
+        "/api/profile",
+        headers=auth_headers(),
+        json={"email_job_alerts_enabled": True},
+    )
+
+    assert response.status_code == 503
 
 
 def test_saved_cv_can_be_downloaded_only_by_its_owner(client, auth_headers, monkeypatch, tmp_path):

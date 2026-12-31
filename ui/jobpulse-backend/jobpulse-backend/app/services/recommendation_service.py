@@ -44,14 +44,21 @@ def build_candidate_profile(db: Session, user: User, resume_analysis: ResumeAnal
     )
 
 
-def db_jobs_to_recommender_jobs(db: Session, limit: int = 500) -> list[RecommenderJob]:
-    jobs = (
+def db_jobs_to_recommender_jobs(
+    db: Session,
+    limit: int = 500,
+    job_ids: list[uuid.UUID] | None = None,
+) -> list[RecommenderJob]:
+    query = (
         db.query(JobModel)
         .options(joinedload(JobModel.skill_links).joinedload(JobSkill.skill))
         .filter(*job_service.available_job_filters())
-        .limit(limit)
-        .all()
     )
+    if job_ids is not None:
+        query = query.filter(JobModel.id.in_(job_ids))
+    else:
+        query = query.limit(limit)
+    jobs = query.all()
     result = []
     for job in jobs:
         required = {link.skill.name for link in job.skill_links if link.skill and not link.is_preferred}

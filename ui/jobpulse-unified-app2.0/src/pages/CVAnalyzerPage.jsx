@@ -11,6 +11,7 @@ import CareerPathsPanel from "../components/career/CareerPathsPanel";
 import OpportunityUnlockCard from "../components/skills/OpportunityUnlockCard";
 import CourseRecommendations from "../components/recommendations/CourseRecommendations";
 import InterviewPrepPanel from "../components/recommendations/InterviewPrepPanel";
+import JobDescriptionMatch from "../components/cv/JobDescriptionMatch";
 
 const MAX_SIZE_MB = 10;
 const ACCEPTED_EXT = [".pdf", ".docx"];
@@ -618,6 +619,7 @@ export default function CVAnalyzerPage() {
 
         {stage === "results" && cvAnalysis && (
           <div>
+            <JobDescriptionMatch key={cvAnalysis._resumeId} resumeId={cvAnalysis._resumeId} />
             {cvAnalysis.nonTechDetected ? (
               <NonTechCVMessage onReset={() => setStage("upload")} />
             ) : (
